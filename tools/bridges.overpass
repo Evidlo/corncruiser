@@ -1,0 +1,11 @@
+[out:json][timeout:120][bbox:40.092,-88.252,40.122,-88.200];
+(
+ way["highway"]["bridge"];
+ way["railway"]["bridge"];
+ way["highway"]["tunnel"];
+ way["railway"]["tunnel"];
+ way["highway"]["layer"];
+ way["railway"]["layer"];
+ way["man_made"="bridge"];
+);
+out tags geom;

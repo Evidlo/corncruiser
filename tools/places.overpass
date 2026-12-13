@@ -1,0 +1,11 @@
+[out:json][timeout:120][bbox:40.092,-88.252,40.122,-88.200];
+(
+ nwr["name"]["shop"];
+ nwr["name"]["amenity"];
+ nwr["name"]["office"];
+ nwr["name"]["craft"];
+ nwr["name"]["tourism"];
+ nwr["name"]["leisure"~"fitness_centre|bowling_alley|sports_centre|dance|escape_game|amusement_arcade|adult_gaming_centre"];
+ nwr["name"]["healthcare"];
+);
+out tags center;

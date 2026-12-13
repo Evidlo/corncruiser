@@ -1,0 +1,8 @@
+__pycache__/
+*.part
+# written for a moment by the design scripts
+designs/kitlab*.json
+designs/trial*.json
+# early model tests, about to be removed
+designs/haiku.json
+designs/qwen.json

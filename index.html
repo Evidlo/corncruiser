@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Chambana Cruiser</title>
+<style>
+  :root {
+    --ink: #13294b;
+    --accent: #e84a27;
+    --panel: rgba(255, 255, 255, 0.86);
+    --panel-ink: #1d2433;
+  }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #a9cdea;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--panel-ink); }
+  canvas#view { display: block; width: 100vw; height: 100vh; touch-action: none; }
+  .panel { position: absolute; background: var(--panel); border-radius: 10px;
+    box-shadow: 0 2px 10px rgba(0,0,0,.18); padding: 8px 12px; pointer-events: none; }
+  #hud-speed { left: 12px; top: 12px; min-width: 150px; }
+  #hud-speed .big { font-size: 30px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  #hud-speed .small { font-size: 12px; opacity: .75; font-variant-numeric: tabular-nums; }
+  #cup { font-size: 17px; font-weight: 600; margin-left: 10px; vertical-align: 3px; }
+  body.touch #cup { display: none; }
+  #boost-left { position: absolute; left: 0; bottom: 0; width: 100%; height: 5px; border-radius: 0 0 10px 10px;
+    background: var(--accent); transform: scaleX(0); transform-origin: left; }
+  #t-boost { right: 16px; bottom: 100px; background: rgba(255,255,255,.85); border-color: var(--accent); font-size: 13px; font-weight: 700; }
+  #t-boost[hidden] { display: none; }
+  #hud-where { left: 50%; bottom: 14px; transform: translateX(-50%); font-size: 15px; text-align: center;
+    max-width: 80vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #hud-tour { left: 50%; top: 12px; transform: translateX(-50%); text-align: center; display: none; }
+  #hud-tour .next { font-size: 17px; font-weight: 650; }
+  #hud-tour .order { font-size: 13px; line-height: 1.3; max-width: 340px; margin: 1px auto;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #toast .sub { font-size: .7em; }
+  #ready { display: none; margin-top: 6px; padding: 9px 16px; border-radius: 9px; border: 2px solid var(--ink);
+    background: #fff; color: var(--ink); font: 650 16px system-ui, sans-serif;
+    cursor: pointer; pointer-events: auto; }
+  #hud-tour.lobby #ready { display: inline-flex; }
+  .ready { flex-direction: column; align-items: center; gap: 3px; }
+  .ready .line { display: flex; align-items: center; gap: 9px; }
+  .ready .count { font-size: 12.5px; font-weight: 500; opacity: .75; }
+  .ready .count:empty { display: none; }
+  #shift #shift-ready:not([hidden]) { display: flex; }
+  .ready .box { width: 17px; height: 17px; border: 2px solid var(--ink); border-radius: 4px; background: #fff;
+    display: grid; place-items: center; }
+  .ready[aria-checked="true"] .box { background: #2e7d32; border-color: #2e7d32; }
+  .ready[aria-checked="true"] .box::after { content: ''; width: 4px; height: 9px; margin-top: -3px;
+    border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+  .ready:disabled .box, .ready:disabled kbd, body.touch .ready kbd { display: none; }
+  .ready kbd { font: 600 13px ui-monospace, monospace; }
+  #ready:disabled, #shift #shift-ready:disabled { opacity: .55; cursor: default; }
+  #hud-tour.lobby .meta, #hud-tour.lobby #arrow { display: none; }
+  #hud-tour.lobby .order { white-space: normal; }
+  #shift-board { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px;
+    font-variant-numeric: tabular-nums; }
+  #shift-board th { text-align: left; font-weight: 500; color: #667; }
+  #shift-board th, #shift-board td { padding: 3px 8px 3px 0; }
+  #shift-board:empty { display: none; }
+  #feed { position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%); max-width: 70vw;
+    color: #555c66; font-size: 13.5px; text-align: center; pointer-events: none; opacity: 0; transition: opacity .6s;
+    text-shadow: 0 0 3px #fff, 0 0 6px rgba(255,255,255,.9); }
+  body.touch #feed { bottom: 34px; left: 12px; transform: none; max-width: calc(100vw - 130px); text-align: left; }
+  .pop { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; padding: 18px 22px;
+    width: min(380px, calc(100vw - 32px)); box-sizing: border-box; border-radius: 14px; background: #fff;
+    box-shadow: 0 10px 40px rgba(0,0,0,.35); font-size: 14.5px; }
+  .pop[hidden] { display: none; }
+  .pop .title { font-size: 20px; font-weight: 700; color: var(--ink); margin-bottom: 8px; }
+  .pop td { padding: 3px 14px 3px 0; vertical-align: top; }
+  .pop td:first-child { white-space: nowrap; }
+  .pop .x { position: absolute; right: 8px; top: 8px; width: 34px; padding: 6px; border: 0; background: none;
+    color: var(--ink); font-size: 16px; cursor: pointer; }
+  #tour-time.low { color: #d11f0a; font-weight: 750; }
+  #hud-tour .meta { font-size: 13px; opacity: .8; font-variant-numeric: tabular-nums; }
+  /* beside the text, centred on the whole panel; rotated by script, so no centring transform */
+  #arrow { position: absolute; left: 12px; top: 50%; width: 33px; height: 33px; margin-top: -16.5px; }
+  #hud-tour:not(.lobby) { padding-left: 56px !important; }
+  #mm-arrow { position: absolute; right: 12px; top: 12px; width: 190px; height: 190px; pointer-events: none;
+    border: 3px solid transparent; fill: #13294b; stroke: #fff; stroke-width: 3; paint-order: stroke; }
+  #minimap { will-change: transform; position: absolute; right: 12px; top: 12px; width: 190px; height: 190px; border-radius: 50%;
+    box-shadow: 0 0 10px rgba(0,0,0,.25); border: 3px solid #fff; pointer-events: none; }
+  #bell-note { z-index: 1; }
+  #hud-tour.lobby ~ #bell-note { top: 128px !important; }
+  #toast { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%); font-size: 30px;
+    font-weight: 800; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.5); pointer-events: none;
+    opacity: 0; transition: opacity .3s; text-align: center; }
+  #shift { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5;
+    width: min(330px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto;
+    box-sizing: border-box; padding: 18px 20px; border-radius: 14px; background: #fff;
+    box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+  #shift[hidden] { display: none; }
+  #shift-title { font-size: 20px; font-weight: 700; color: var(--ink); }
+  #shift-text { margin: 10px 0 12px; padding: 10px; border-radius: 8px; background: #f1f3f7;
+    font: 14px/1.45 system-ui, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere;
+    user-select: text; -webkit-user-select: text; }
+  #shift button { width: 100%; margin-top: 6px; padding: 11px; border-radius: 10px; cursor: pointer;
+    border: 2px solid var(--ink); background: #fff; color: var(--ink); font: 650 16px system-ui; }
+  #shift button.go { background: var(--ink); color: #fff; }
+  #shift #shift-close { position: absolute; right: 8px; top: 8px; width: 34px; margin: 0; padding: 6px;
+    border: 0; }
+  #attrib { position: absolute; right: 8px; bottom: 6px; font-size: 11px; color: #213; opacity: .7; }
+  #attrib a { color: inherit; }
+  #menu { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(19, 41, 75, .55); backdrop-filter: blur(3px); }
+  #menu .card { position: relative; background: #fff; border-radius: 16px; padding: 22px 26px; max-width: 440px; width: calc(100vw - 32px);
+    box-sizing: border-box; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+  #menu h1 { margin: 0 0 2px; font-size: 30px; color: var(--ink); letter-spacing: -.5px; }
+  #menu h1 span { color: var(--accent); }
+  #menu .sub { margin: 0 0 16px; opacity: .7; font-size: 14px; }
+  #menu button { display: block; width: 100%; margin: 8px 0; padding: 12px 14px; font-size: 16px; font-weight: 650;
+    border-radius: 10px; border: 2px solid var(--ink); background: #fff; color: var(--ink); cursor: pointer;
+    text-align: left; }
+  #menu button:hover { border-color: var(--accent); }
+  #menu :is(button, summary, select, input, a):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  #menu .row { display: flex; gap: 8px; align-items: center; margin: 8px 0; font-size: 13.5px; }
+  #menu .row input#mp-name { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid #c8cfdb; border-radius: 8px; font-size: 14px; }
+  #menu .lbl { min-width: 42px; flex: none; opacity: .75; }
+  #menu .settings .lbl { width: 92px; }
+  #rides { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0; }
+  #menu #rides button { margin: 0; padding: 8px 6px; font-size: 13px; text-align: center; border-color: #c8cfdb; }
+  #menu #rides button:hover { border-color: var(--accent); }
+  #menu #rides button[aria-pressed="true"] { border-color: var(--ink); background: #eef1f6; }
+  #rides svg { display: block; width: 100%; height: 48px; margin-bottom: 4px; fill: none; stroke: var(--ink);
+    stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+  #rides .paint { stroke: var(--paint); }
+  #rides .paint.fill { fill: var(--paint); }
+  #menu details { margin: 6px 0; border-top: 1px solid #e3e7ee; padding-top: 6px; }
+  #menu summary { cursor: pointer; font-weight: 650; font-size: 14px; color: var(--ink); padding: 4px 0; }
+  #menu .swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+  #menu .swatch { width: 24px; height: 24px; margin: 0; padding: 0; border-radius: 50%; border: 2px solid #fff;
+    box-shadow: 0 0 0 1px #c8cfdb; cursor: pointer; }
+  #menu .swatch.on { box-shadow: 0 0 0 2px var(--ink); }
+  #menu select { flex: 1; min-width: 0; padding: 5px; border-radius: 8px; border: 1px solid #c8cfdb; font-size: 13.5px; }
+  #menu button.mini { display: inline-block; width: auto; margin: 0; padding: 5px 10px; font-size: 13px; font-weight: 600; border-width: 1px; }
+  #menu .card { max-height: calc(100vh - 32px); overflow-y: auto; }
+  #menu button small { display: block; font-weight: 400; font-size: 12px; opacity: .75; margin-top: 2px; }
+  #menu .keys { font-size: 12.5px; opacity: .8; margin-top: 14px; line-height: 1.6; }
+  kbd { background: #eef1f6; border: 1px solid #c8cfdb; border-radius: 4px; padding: 0 5px; font-size: 12px; }
+  #loading { font-size: 14px; opacity: .8; margin: 10px 0; }
+  #touch { display: none; }
+  body.touch #touch { display: block; }
+  body.touch #hud-where { top: 64px; bottom: auto; left: 12px; transform: none; font-size: 12px;
+    max-width: calc(100vw - 160px); padding: 5px 10px; }
+  /* clear of the minimap on the right and the round buttons below it */
+  body.touch #hud-tour { left: 12px; top: 56px; transform: none; text-align: left;
+    max-width: calc(100vw - 154px); box-sizing: border-box; padding: 6px 10px; }
+  body.touch #hud-tour:not(.lobby) { padding: 6px 8px 6px 46px !important; }
+  body.touch #hud-tour #arrow { left: 7px; }
+  body.touch #hud-tour .meta { font-size: 12px; }
+  body.touch #hud-tour .next { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.touch #hud-tour[style*="block"] ~ #hud-where { top: 166px; max-width: 126px; }
+  body.touch #hud-tour.lobby ~ #hud-where, body.touch #hud-tour.lobby ~ #online { display: none !important; }
+  body.touch #hud-tour.lobby .order { font-size: 12.5px; }
+  body.touch #hud-tour.lobby { z-index: 2; max-width: calc(100vw - 154px); }
+  body.touch #hud-tour.lobby ~ #touch #t-night, body.touch #hud-tour.lobby ~ #touch #t-bell { display: none; }
+  body.touch #hud-speed .small { display: none; }
+  body.touch #hud-speed { min-width: 0; padding: 6px 10px; }
+  body.touch .keys { display: none; }
+  body.touch #online { top: 136px; bottom: auto !important; }
+  #stick-zone { position: absolute; left: 0; bottom: 0; width: 58vw; height: 62vh; touch-action: none; }
+  #stick { position: absolute; display: none; width: 124px; height: 124px; margin: -62px 0 0 -62px;
+    border-radius: 50%; background: rgba(255,255,255,.28); border: 2px solid rgba(255,255,255,.7); pointer-events: none; }
+  #stick-knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; border-radius: 50%;
+    background: rgba(19,41,75,.75); border: 2px solid #fff; transform: translate(-50%, -50%); }
+  #stick-hint { position: absolute; left: 16px; bottom: 36px; max-width: calc(100vw - 200px); color: #fff; font-size: 14px; font-weight: 600;
+    text-shadow: 0 1px 4px rgba(0,0,0,.6); pointer-events: none; }
+  .tbtn.small { width: 46px; height: 46px; font-size: 20px; }
+  .tbtn { position: absolute; width: 68px; height: 68px; border-radius: 50%; background: rgba(255,255,255,.55);
+    border: 2px solid rgba(19,41,75,.45); display: flex; align-items: center; justify-content: center;
+    font-size: 28px; color: var(--ink); user-select: none; -webkit-user-select: none; touch-action: none; }
+  .tbtn.on { background: rgba(232,74,39,.7); color: #fff; }
+  @media (max-width: 640px) {
+    #minimap, #mm-arrow { width: 120px; height: 120px; }
+    #hud-speed .big { font-size: 24px; }
+    #hud-where { bottom: 100px; font-size: 13px; }
+    #hud-speed { min-width: 0; padding: 6px 10px; }
+    #hud-speed .small { display: none; }
+    #hud-tour { left: 12px; top: 64px; transform: none; text-align: left; max-width: calc(100vw - 160px); }
+    #hud-tour .next { font-size: 15px; }
+    #bell-note { z-index: 1; }
+  #hud-tour.lobby ~ #bell-note { top: 128px !important; }
+  #toast { font-size: 24px; width: 90vw; }
+  }
+  @media (max-height: 420px) { #t-boost { right: 21px; bottom: 98px; width: 58px; height: 58px; line-height: 58px; font-size: 12px; } }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="hud-speed" class="panel">
+  <div class="big"><span id="spd">0</span> <span style="font-size:14px;font-weight:500">km/h</span><span id="cup" hidden>☕ <kbd>Shift</kbd></span></div>
+  <div class="small"><span id="spd-mph">0</span> mph · <span id="dist">0.00</span> km ridden</div>
+  <div id="boost-left"></div>
+</div>
+<div id="hud-tour" class="panel">
+  <div class="next"><svg id="arrow" viewBox="-10 -10 20 20"><path d="M0,-9 L7,7 L0,3 L-7,7 Z" fill="#e84a27"/></svg><span id="tour-next"></span></div>
+  <div class="order" id="tour-order"></div>
+  <button id="ready" class="ready" type="button" role="checkbox" aria-checked="false"><span class="line"><span class="text">Ready</span><span class="box"></span><kbd>R</kbd></span><span class="count"></span></button>
+  <div class="meta"><span id="tour-dist"></span> · <span id="tour-idx"></span> · <span id="tour-time">0:00.0</span></div>
+</div>
+<canvas id="minimap" width="380" height="380"></canvas>
+<svg id="mm-arrow" viewBox="-190 -190 380 380"><path d="M0,-14 L10,11 L0,5 L-10,11 Z"/></svg>
+<div id="hud-where" class="panel">Loading…</div>
+<div id="online" class="panel" style="display:none;left:12px;bottom:14px;font-size:12px;padding:5px 10px"></div>
+<div id="toast"></div>
+<div id="help" class="pop" role="dialog" aria-label="Controls" hidden>
+  <button id="help-close" class="x" type="button" aria-label="Close">✕</button>
+  <div class="title">Controls</div>
+  <table>
+    <tr><td><kbd>W</kbd> or <kbd>↑</kbd></td><td>Pedal</td></tr>
+    <tr><td><kbd>S</kbd> or <kbd>↓</kbd></td><td>Brake, back up</td></tr>
+    <tr><td><kbd>A D</kbd> or <kbd>← →</kbd></td><td>Steer</td></tr>
+    <tr><td><kbd>Shift</kbd></td><td>Drink your coffee for 5 seconds of extra speed. Cups are scattered around town; you can carry one</td></tr>
+    <tr><td><kbd>Space</kbd></td><td>Hop</td></tr>
+    <tr><td><kbd>R</kbd></td><td>Ready up in the delivery lobby; get unstuck during a round; otherwise back to the start</td></tr>
+    <tr><td><kbd>B</kbd></td><td>Ring bell</td></tr>
+    <tr><td><kbd>C</kbd></td><td>Change camera</td></tr>
+    <tr><td><kbd>N</kbd></td><td>Day or night</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>Menu</td></tr>
+    <tr><td><kbd>?</kbd></td><td>This help</td></tr>
+  </table>
+</div>
+<div id="feed" aria-live="polite"></div>
+<div id="shift" role="dialog" aria-labelledby="shift-title" hidden>
+  <button id="shift-close" type="button" aria-label="Close">✕</button>
+  <div id="shift-title"></div>
+  <table id="shift-board"></table>
+  <pre id="shift-text"></pre>
+  <button id="shift-copy" class="go" type="button">Copy result</button>
+  <button id="shift-ready" class="ready" type="button" role="checkbox" aria-checked="false"><span class="line"><span class="text">Ready</span><span class="box"></span><kbd>R</kbd></span><span class="count"></span></button>
+</div>
+<div id="bell-note" class="panel" style="left:50%;top:84px;transform:translateX(-50%);font-size:14px;opacity:0;transition:opacity .3s"></div>
+<div id="attrib">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors · facades partly from <a href="https://www.mapillary.com" target="_blank">Mapillary</a> (CC BY-SA)</div>
+
+<div id="touch">
+  <div id="stick-zone"></div>
+  <div id="stick"><div id="stick-knob"></div></div>
+  <div id="stick-hint">Drag here to ride<br>↑ pedal · ↓ brake · ↔ steer</div>
+  <div class="tbtn" id="t-jump" style="right:16px;bottom:24px;font-size:15px;font-weight:700">HOP</div>
+  <div class="tbtn" id="t-boost" role="button" aria-label="Boost: drink your coffee for 5 seconds of extra speed" hidden>BOOST</div>
+  <div class="tbtn small" id="t-menu" style="right:12px;top:146px">☰</div>
+  <div class="tbtn small" id="t-cam" style="right:66px;top:146px">◎</div>
+  <div class="tbtn small" id="t-bell" style="right:120px;top:146px">🔔</div>
+  <div class="tbtn small" id="t-night" style="right:174px;top:146px">🌙</div>
+</div>
+
+<div id="menu">
+  <div class="card">
+    <h1>Chambana <span>Cruiser</span></h1>
+    <p class="sub">Ride a bike around the UIUC campus, downtown Champaign and downtown Urbana.</p>
+    <div id="loading">Loading map…</div>
+    <div id="buttons" style="display:none">
+      <div class="row">
+        <label for="mp-name" style="opacity:.75">Name</label>
+        <input id="mp-name" maxlength="16">
+      </div>
+      <button id="resume" style="display:none">Resume<small>Pick up exactly where you left off</small></button>
+      <button data-mode="free">Free ride<small>Explore at your own pace</small></button>
+      <button data-mode="deliver">Deliveries<small>Race other riders to five food orders: the faster, the bigger the tip</small></button>
+      <div id="best" style="font-size:12.5px;opacity:.75"></div>
+      <details>
+        <summary>Customize your ride</summary>
+        <div id="rides" role="group" aria-label="Vehicle"></div>
+        <div class="row"><span class="lbl">Paint</span><div id="sw-frame" class="swatches"></div></div>
+        <div class="row"><span class="lbl">Shirt</span><div id="sw-shirt" class="swatches"></div></div>
+        <div class="row"><span class="lbl">Bell</span><select id="bell-pick"></select>
+          <button id="bell-test" class="mini" type="button">🔔 Test</button></div>
+      </details>
+      <details class="settings">
+        <summary>Settings</summary>
+        <div class="row"><span class="lbl">Season</span><select id="season-pick" aria-label="Season">
+          <option value="auto">Auto (by date)</option>
+          <option value="spring">Spring</option>
+          <option value="summer">Summer</option>
+          <option value="fall">Fall</option>
+          <option value="winter">Winter</option>
+        </select></div>
+        <div class="row"><span class="lbl">Resolution</span><select id="res-pick">
+          <option value="auto">Auto (up to 2×, lowered when slow)</option>
+          <option value="2">2× (sharpest)</option>
+          <option value="1.5">1.5×</option>
+          <option value="1.25">1.25×</option>
+          <option value="1">1×</option>
+          <option value="0.75">0.75× (fastest)</option>
+        </select></div>
+        <label class="row"><span class="lbl">30 fps lock</span><input id="lock30" type="checkbox">
+          <span style="opacity:.75">runs cooler, less smooth</span></label>
+        <div class="row"><span class="lbl">Antialiasing</span><select id="aa-pick">
+          <option value="auto">Auto (off on high-density screens)</option>
+          <option value="on">On</option>
+          <option value="off">Off</option>
+        </select></div>
+      </details>
+    </div>
+    <div class="keys">Press <kbd>?</kbd> for the controls</div>
+    <div style="text-align:right;font-size:11px;opacity:.5;margin-top:6px"><a href="https://github.com/evidlo/corncruiser" target="_blank" rel="noopener" style="color:inherit">github.com/evidlo/corncruiser</a> · <span id="version"></span></div>
+  </div>
+</div>
+
+<script type="module" src="game.js?v=96"></script>
+</body>
+</html>

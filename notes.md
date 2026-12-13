@@ -1,0 +1,3 @@
+- altgeld looks weird
+- scrape wikimedia for more buildings
+- other vehicle types

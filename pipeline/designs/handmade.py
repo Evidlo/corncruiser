@@ -1,19 +1,19 @@
-"""Write designs/handmade.json: buildings put together from parts, designed one by one.
+"""Write data/designs/handmade.json: buildings put together from parts, designed one by one.
 
 Coordinates are metres from the middle of the building's box on the map, x east and y north;
 heights come from LiDAR, looks from Wikimedia and Mapillary photos. See `addParts` in custom.js
-for how the game uses them, and design_prompt_sections.md for the design format. On top of that:
+for how the game uses them, and prompts/one_block.md for the design format. On top of that:
 roof types gable, arc, hip, pyramid and shed; a ridge at any bearing; walls by compass direction (N, E, S, W); features with
 `face` (a compass bearing) and `repeat`; types window, pier, crenels, spire, louvers.
 
-Usage: python tools/handmade.py [OUT.json]
+Usage: python pipeline/designs/handmade.py [OUT.json]
 """
 import gzip
 import json
 import sys
 from pathlib import Path
 
-SIM = Path("/srv/www/sim")
+SIM = Path(__file__).resolve().parents[2]
 N, E, S, W = 0, 90, 180, 270
 MADE = {}
 
@@ -1330,7 +1330,7 @@ DESIGNS = {"Literatures, Cultures & Linguistics Building": lcl, "Chemistry Annex
 
 
 def main():
-    buildings = json.load(open(SIM / "map.json"))["buildings"]
+    buildings = json.load(open(SIM / "data/map.json"))["buildings"]
     out = {}
     for name, design in DESIGNS.items():
         # the largest, as a porch can be a building of the same name on the map
@@ -1342,7 +1342,7 @@ def main():
             p["p"] = [round(v) for x, y in p["p"] for v in (cx + 10 * x, cy + 10 * y)]
         out[f"{b['p'][0]},{b['p'][1]}"] = parts
         print(name, len(parts), "parts")
-    path = Path(sys.argv[1]) if len(sys.argv) > 1 else SIM / "designs/handmade.json"
+    path = Path(sys.argv[1]) if len(sys.argv) > 1 else SIM / "data/designs/handmade.json"
     data = json.dumps(out, separators=(",", ":")).encode()
     path.write_bytes(data)
     Path(f"{path}.gz").write_bytes(gzip.compress(data, 9))       # what browsers load

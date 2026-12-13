@@ -2,7 +2,7 @@
 
 Usage: build_places.py POIS.json MAP.json OUT.json
 
-POIS.json is the Overpass answer to tools/places.overpass.  Output rows are
+POIS.json is the Overpass answer to places.overpass.  Output rows are
 [name, x, y, priority], x east and y north in metres; priority 2 is food, drink,
 shops and entertainment, 1 other businesses, 0 named buildings.
 """

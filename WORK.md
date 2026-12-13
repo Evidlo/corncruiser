@@ -3,7 +3,7 @@
 (History: session `ffb7c438` in the `carruthers/pyao` Claude project, 02:18-08:54 UTC.)
 
 - Live at `<host>/sim/`. User wants edits made directly in prod
-  (`/srv/www/sim`), no staging copy; `/srv/www/sim-dev` is stale. Bump `#version` in game.js on deploy.
+  (`/srv/www/sim`), no staging copy. Bump `#version` in game.js on deploy.
 - User priorities: **perf matters most** ("blocky is fine"); must work on phones; no hosted
   backend on `<host>` (multiplayer is WebRTC via Trystero). Baseline ~250k tris, 60 fps.
 - Data outside the web root: `/large/resources/lidar_uc_2019/` (heights, roofs, terrain,
@@ -29,18 +29,15 @@
   sockets; use Playwright in real time, abort cdn.jsdelivr.net (else tests join the live
   world), and set `__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/10_nvidia.json`
   (else llvmpipe).
-- Model-designed buildings: `custom.js` draws JSON specs (format: `tools/design_prompt.md`).
-  Default set is `designs/live.json.gz`, written by the grinder below, so never edit it by
-  hand; `?specs=none` turns designs off, `?specs=<name>` previews `designs/<name>.json`.
-- User chose Qwen (free, Lumen `qwen3.8-flash`) over Haiku after a 20-building pilot
-  (`/www/cruiser_buildings.html`). Revision rounds did not reliably help, so it's one design
+- Model-designed buildings: `custom.js` draws JSON specs (format: `pipeline/designs/prompts/`).
+  Default set is `data/designs/live.json.gz`, written by the scripts, so never edit it by
+  hand; `?specs=none` turns designs off, `?specs=<name>` previews `data/designs/<name>.json`.
+- User chose Qwen (free, Lumen `qwen3.8-flash`) over Haiku after a 20-building pilot.
+  Revision rounds did not reliably help, so it's one design
   plus a blind better-than-generic check.
-- Grinder: `/large/resources/facades_uc/grind/grind.py`, run as `systemctl --user` unit
-  `chambana-grind` (transient: gone after a reboot; rerun the systemd-run in
-  `start.py` there). Works outward from ECEB over ~1860 photographed buildings. Progress:
-  `grind.log`, `/www/buildings.html`. Delete a line of
-  `state.jsonl` to redo a building (restart the unit).
-- It renders the live game, so a broken game.js stalls it (it retries, then stops).
+- The first design run went over ~1860 buildings photographed from the street, nearest ECEB first
+  (finished 2026-12-09, 1062 accepted; script retired). Its results are in `state.jsonl`, pictures at
+  `/www/buildings/progress.html`.
 - Qwen guessed walls at 0.72x LiDAR height (squat buildings). Fixed by measuring the roof
   edge along the photographed wall and forcing that height; `b.h` is the 90th percentile of
   the whole roof, so it is not the wall height on big buildings.
@@ -51,7 +48,7 @@
   PCF shadows redrawn every other frame, and everyone gets adaptive resolution
   (`adaptResolution`). Sign lettering is pooled (5 on phones). Not yet tried on a real phone.
 - Business labels come from `places.json`, delivery food from `food.json` (OSM via
-  Overpass; rebuild with `tools/build_places.py`, `tools/build_food.py`).
+  Overpass; rebuild with `pipeline/map/build_places.py`, `pipeline/map/build_food.py`).
 - Deliveries: five orders, $10 max tip each, copyable Wordle-style result. `parTime` (3 s +
   d/17.5) was fitted to a user shift they rated ~85% of fast; 2x par is late. `?timing=1`
   lists seconds per order with no time limit, for recalibrating.
@@ -66,14 +63,14 @@
   winners itself; the lowest peer id in the lobby starts the round. Clients silent 15 s, or
   racing over 12 min, stop counting, so nobody can block a lobby.
 - `?room=name` joins a separate multiplayer world; use it for tests on the real network.
-  `/tmp/claude_sim_online_test.py` fakes Trystero with BroadcastChannel for multi-rider tests.
+  Multi-rider tests can fake Trystero with BroadcastChannel.
 - Delivery food: 74 models, ~300 dishes, 281 real businesses (user asked for 50+ of each).
   A new model goes in `food_more.js`, on a menu in `food.js` *and* in `FOOD_EMOJI` in game.js;
   orders with a model missing there are stripped when received from other riders. The
   OSM dump is kept at `/large/resources/facades_uc/pois.json`.
-- LiDAR is from 2019: sites dug up then are pits with no roof returns. `tools/fix_pits.py` fills
+- LiDAR is from 2019: sites dug up then are pits with no roof returns. `pipeline/map/fix_pits.py` fills
   them (run after overhead.py).
-- Overhead structures: `tools/overhead.py` lifts OSM bridges and roofs (107) off the ground in
+- Overhead structures: `pipeline/map/overhead.py` lifts OSM bridges and roofs (107) off the ground in
   map.json; rerun it after any build_map.py. Bump `?v=` in loadMap when map.json changes.
   Delivery stops must pass `reachable()`; dorm courtyards (Scott, Hopkins, Weston, Snyder)
   fail because building passages are not modelled.
@@ -91,18 +88,18 @@
   designs override the grinder's. It finds buildings by name or by position *and height*, so a
   map rebuild that changes heights needs a recheck. Reference photos: `/large/resources/facades_uc/
   landmarks/` (Wikimedia rate-limits hard: >= 4 s between requests).
-- z-fighting: `tools/fix_overlaps.py` hides (`b.x`) or shrinks (`b.s`) coinciding buildings. Map order:
+- z-fighting: `pipeline/map/fix_overlaps.py` hides (`b.x`) or shrinks (`b.s`) coinciding buildings. Map order:
   build_map, overhead, fix_pits, fix_overlaps. Never delete buildings from map.json: the photo
   pipeline refers to them by index.
 - Strict networks (user's ICE failure, later Android Firefox vs. Safari): no TURN needed any
   more. `relay.js` is a tiny MQTT-over-WebSocket client; riders who can't connect directly use
   public brokers instead (~0.1 s, 3 updates/s, only while someone needs it). `?direct=0`
-  forces it; `/tmp/claude_sim_relay_game_test.py` simulates blocked ICE. Traffic is public.
-- Commons photos (user's idea): `grind/commons_batch.py` designs buildings from photos in the
+  forces it. Traffic is public.
+- Commons photos (user's idea, now `pipeline/designs/run.py`): designs from photos in the
   "Buildings of the University of Illinois..." categories, matched by name (Commons has no
-  building footprint link). It only replaces a design if a blind comparison prefers the new one.
+  building footprint link).
 - Design features are the limit of what Qwen can express: it faked the Armory's vault with a dome
-  until `vault` was added to custom.js + design_prompt.md. When a design looks odd, check
+  until `vault` was added to custom.js and the prompt. When a design looks odd, check
   whether the toolkit lacks the shape.
 - Top speed 120 km/h (v30): `vg` 46.5 in `step`, same launch; ~30 s to the top. Delivery
   `parTime` was fitted at the old speed and may now be too easy.
@@ -113,14 +110,12 @@
   pieces of >= 250 m (`walkable`). Worst crowd within 6 m went from 5-11 to 3-5.
 - Horizon flicker: shadow map slid with the rider, so distant ground/building bases flipped
   between lit and shadowed. `followSun` now moves it in whole texels. Test: fixed camera,
-  3 cm nudges, diff the horizon band (/tmp/claude_sim_flicker.py).
-- Commons designs (`grind/commons_batch.py`) record into the same state.jsonl, so the grind
-  skips buildings they cover; as of 2026-12-09 the batch has not been run.
+  3 cm nudges, diff the horizon band.
 
 # 2026-12-09 - LiDAR TIN terrain
 
 - Ground is a TIN (Delatin, 0.5 m max error, user's choice) in `terrain.bin(.gz)`, built by
-  `tools/build_tin.py MAP.json POINTS.npz`, which now runs *last* in the map order (after
+  `pipeline/map/build_tin.py` MAP.json POINTS.npz`, which now runs *last* in the map order (after
   fix_overlaps). It replaces map.json's `terrain` grid with a stub; build_map still writes the
   grid, build_tin rebuilds from LiDAR. Format in its docstring. 25k vertices, 50k tris, 116 kB gz.
 - Creek channels: 2.6 m median depth in game vs 2.8 m real (was 0.7 m with the 20 m grid).
@@ -146,8 +141,6 @@
 - Cars keep a gap behind the car ahead going the same way (`followSpeed`), and recycled cars
   are placed away from others. User wants this simple: no junction yielding or jam logic.
   Cars still overlap at junctions and when going opposite ways on narrow roads.
-- Offline multiplayer bundle (`tools/build_offline.py` -> `/tmp/build.py`) only packs the
-  existing map/terrain files; it does not rebuild them.
 - Commons search so far: 76 categories (university *and* Champaign/Urbana buildings and
   churches), 719 files, 62 name matches; no geotag search; design batch not run.
 - Horizon flicker still reported (2026-12-11), reproducible on the same roads. Suspect: the
@@ -165,7 +158,6 @@
 - Flicker hunt: headless Chromium rides on Springfield and Daniel (eastbound) showed no
   vanishing buildings; all mesh bounding spheres are correct; no discard/vertex displacement.
   One frame lost all trees once (not reproducible). Headless Firefox timed out loading.
-  `/tmp/claude_sim_flicker_ride.py` records every frame and flags one-frame blinks.
 - v43: `tombs.js` puts ~1800 headstones (770 on phones, ~29k/12k tris, 128 m tiles, cull
   240/150 m) in Mount Hope, Roselawn and St Mary's; outlines are hard-coded from OSM because
   map.json has no cemetery class. Stones join `treeGrid`, so they block below y 3 m like trees.
@@ -201,13 +193,11 @@
   part colour); before, Altgeld's tower and turret were plain and looked smooth.
 - v54: Hilton Garden Inn rebuilt by hand (tower + wings). Cause: one map outline for a tower
   and its low wing, so the measured wall was the wing's and Qwen filled the rest with a 16 m
-  roof. grind.py now caps roof/gable height at 0.8x the wall. Other such mix-ups: v55 below.
-- Commons by location: `commons/geosearch.py` (resumable; the API is often "too busy"), then
-  `commons/match_geo.py` (vision model picks the subject among nearby named places), then
-  `grind/commons_batch.py` (each building goes through to buildings.html as it finishes;
-  safe to stop and rerun). Backups: `state_before_commons.jsonl`, `live_before_commons.json.gz`.
-- v55: `tools/build_towers.py` compares live designs with LiDAR and writes
-  `designs/towers.json` (25 buildings); `addTowers` in custom.js continues the design's storeys
+  roof. Such heights are now capped at 0.8x the wall. Other such mix-ups: v55 below.
+- Commons by location: `pipeline/designs/find_photos.py` (resumable; the API is often "too busy"),
+  then `match_photos.py` (vision model picks the subject among nearby named places), then `run.py`.
+- v55: `pipeline/map/build_towers.py` compares live designs with LiDAR and writes
+  `data/designs/towers.json` (28 buildings); `addTowers` in custom.js continues the design's storeys
   up to it. **Rerun it after new designs go live**: entries are keyed to the design's wall
   height and ignored once that changes. The test is the height at the raised part's *edge*;
   flatness alone missed hipped roofs (IGB). Hand-designed buildings are excluded (`DONE`).
@@ -216,14 +206,14 @@
   389, 655, 2482, 2510, 3215, 6152.
 - **Tests must use `?room=...`**: blocking or faking cdn.jsdelivr.net is no longer enough,
   because relay.js then reaches the live world through the public brokers (a v56 test joined
-  real riders' lobby and got ready there). grind.py now has a room as well.
+  real riders' lobby and got ready there). The design scripts use a room as well.
 - v56: off-map minimap arrows: riders 2x, destination 1.5x the dot (`big` in `mmPin`). The
   delivery panel's arrow is 33 px, positioned on the panel, not in the text line.
 
 # 2026-12-12 - Phone profiling (Pixel 4a 5G, Iceraven/Firefox 150)
 
 - Setup: phone on the user's laptop, `ssh -R 5038:localhost:5037` to here, `adb -P 5038`. Scripts
-  in `/large/resources/chambana_profiling/`: `phone.py` (open a URL / run JS in the game's tab
+  in `pipeline/profiling/`; they open the game on localhost:8000 (`serve.py`, `adb reverse tcp:8000 tcp:8000`): `phone.py` (open a URL / run JS in the game's tab
   over the Firefox debugger socket), `trace_phone.py` (perfetto: GPU busy time and clock, CPU per
   thread), `ablate.py` (load with parts switched off), `wallcuts.py` (cut sections out of the
   wall shader live), `gecko.py` (JS profile), `spotloads.py` (four spots, 30 fps lock on/off),
@@ -250,39 +240,31 @@
 - v65: touch steering is `touchSteer`: 3% deadzone, then power 1.7 (user picked it out of five
   curves by riding). The old 12% deadzone jumped straight to 12%, at least ~19 deg/s at 120 km/h.
   Not chosen: also turning less with speed. Keyboard steering is unchanged.
-- Commons design run paused (22 of 124 done). Beckman came out broken: features use one depth, at
-  their centre, so on a front that steps back they hang in the air (80 of 1075 live designs have
-  some overhang). Kit v2 is a sandbox in `/large/resources/facades_uc/kit/`, **not live**: copies
-  of custom.js, facade.js, game.js, `prompt2.md` and `lab.py` (massing, pick, confirm, design,
-  judge); results at `/www/buildings_kitchange.html`. New: features fitted to front sections,
-  `walls` for sides/back/sections, curved gables and bays, tinted glass.
+- Beckman came out broken: features used one depth, at their centre, so on a front that steps back
+  they hung in the air (80 of 1075 live designs had some overhang). Kit v2 (v66) fits features to
+  front sections and adds `walls` for sides/back/sections, curved gables and bays, tinted glass.
 - Findings, ten buildings: sections in the prompt helped most; a numbered massing picture and a
   correction round helped some and hurt others. The photographed side was guessed wrong on some;
   asking Qwen once fixes some and breaks others (Beckman), so a change needs a head-to-head vote.
   Qwen's judge often flips when the order is swapped: ask both ways, and don't trust 1-1.
-- v66: kit v2 is live; the overhang fix also applies to the old designs. Files from before it:
-  `kit/live_backup_v65/`. Raised blocks (towers.json) take only the `sides`/`back` walls of a design.
-- Three models, same ten buildings, one try each (`kit/models.py`): stayed with qwen3.8-flash.
+- v66: the overhang fix also applies to the old designs. Raised blocks (towers.json) take only the
+  `sides`/`back` walls of a design.
+- Three models, same ten buildings, one try each: stayed with qwen3.8-flash.
   qwen4-35b-a3b is 4x faster but made the worst mistakes; deepseek-v4.1 (needs
   `chat_template_kwargs: {thinking: true}`) takes 5 min per design. Each Qwen's blind votes favour
   its own designs (26:15 both ways), so model votes can't compare models. pi's model list lags
   Lumen's `/v1/models`.
-- Commons run restarted from zero with kit v2: `grind/commons_tries.py` (start or resume with
-  `start_tries.py`, log `tries.log`), three tries per building, no model judge. Sheets go to
-  `/www/buildings_pick.html`; **nothing goes live until someone picks**. Still to write: the step
-  that records picks in state.jsonl, then `grind.publish()` and rerun `tools/build_towers.py`.
-  Don't call `grind.publish()` before that: state.jsonl still marks the broken first Beckman, and
-  others from the old run, as live.
+- The Commons run makes three tries per building, no model judge. Sheets go to
+  `/www/buildings/pick.html`; **nothing goes live until someone picks**.
 - Photographed side (v67 session): Qwen's pick contradicted the camera position in 5 of 7 cases where
-  it overruled the default. `commons_tries.sides()` now limits it to sides the camera could see
+  it overruled the default. `photos.sides()` now limits it to sides the camera could see
   (recorded positions are up to ~12 m off), then captions, else a guess marked "side uncertain".
 - v67: nine buildings made by hand (DCL, Wesley, Salem, Community United, Beckman, CRCE, Chemistry
-  Annex, LCL, Library & Information Science): `tools/handmade.py` writes `designs/handmade.json`,
-  one list of parts per building, read by `addParts` in custom.js. They are `PERSONAL` in
-  commons_tries.py: picks and live.json don't apply to them. `kit/look.py` (LiDAR plan + photos),
-  `kit/street.py` (Mapillary around a building) and `kit/own.py` (8 views, LIVE=1 for the live
-  game) are the tools for doing more. Guesses: DCL's glass entrance on the east (from a LiDAR gap),
-  and all sides no photo shows. Comparison: `/www/buildings_byhand.html`.
+  Annex, LCL, Library & Information Science): `pipeline/designs/handmade.py` writes
+  `data/designs/handmade.json`, one list of parts per building, read by `addParts` in custom.js. The
+  run leaves them alone. Next to it, `look.py` (LiDAR plan + photos), `street.py` (Mapillary around a
+  building), `refs.py` (photo search) and `shoot.py` (8 views) are the tools for doing more. Guesses: DCL's glass entrance on the east (from a LiDAR gap),
+  and all sides no photo shows. Comparison: `/www/buildings/byhand.html`.
 - Parts are scenery unless `solid`; collisions use the map outline. Storeys over 5 m are clamped by
   the kit, so handmade.py splits them.
 
@@ -303,12 +285,12 @@
   with a coffee in hand. `parTime` was not refitted.
 - Crowns over 2.5 m radius shrink, up to 25% for the largest (`CROWN_MAX`).
 - Two sessions edited game.js at once: compare the live files with the copy you started from
-  before deploying. Files from before v68: `/large/resources/facades_uc/live_backup_v67/`.
+  before saving.
 - Winter adds ~10% triangles (bare crowns); not measured on a phone.
 
 # 2026-12-12 - Five more hand-made buildings, bus shelters (v72)
 
-- Added to `tools/handmade.py`: Grainger, ECEB, Siebel Center for Computer Science, Siebel Center
+- Added to `pipeline/designs/handmade.py`: Grainger, ECEB, Siebel Center for Computer Science, Siebel Center
   for Design (SCD), Stock Pavilion. Kit: `shed` roofs (one tilted slab), `louvers`, and storeys of
   material `glass`, which tint a curtain wall by the storey's colour (plain ones stay grey).
 - SCD is newer than the LiDAR, so its heights are guesses from the architects' photos. ECEB follows
@@ -316,32 +298,53 @@
   licensed: look at them, don't publish them. Guesses: backs of Siebel CS and the Stock Pavilion's
   south side.
 - Bus shelters were solid 8 m blocks (LiDAR missed them, so they had the default height).
-  `tools/fix_shelters.py` marks 42 shelters (`t: 'bus'`, `o`: bearing of the open side) and 10 park
+  `pipeline/map/fix_shelters.py` marks 42 shelters (`t: 'bus'`, `o`: bearing of the open side) and 10 park
   pavilions (`t: 'open'`) in map.json from `facades_uc/osm_shelters/shelters.json`; `shelters.js`
   draws them. Rerun it after rebuilding map.json, and bump `map.json?v=`.
-- Files from before: `kit/live_backup_v71/`. A map outline of the same name inside a hand-made
+- A map outline of the same name inside a hand-made
   building (ECEB's porch) is hidden by `addParts`.
 
 # 2026-12-13 - Picks, doors (v73), AGENTS.md
 
-- `/www/buildings_pick.html` is clickable; its copied list goes in `grind/picks_N.txt`, then
-  `grind/pick.py` publishes the numbers (26 so far) and `tools/build_towers.py` is rerun. `=hand`
-  there also takes a building out of the model run. Layout: `grind/pick_page.html`. Files from
-  before the first picks: `grind/live_before_picks/`.
+- `/www/buildings/pick.html` is clickable. Save its copied list to a file and run
+  `pipeline/designs/pick.py FILE` (puts the numbers live; 26 so far), then
+  `pipeline/map/build_towers.py`. `=hand` there also takes a building out of the run.
 - v73, entrances in custom.js: Qwen mostly read doors right, but the kit lost them behind stone
   panels or towers, under raised ground, or beside their porch. Doors now come to the front, stand
   on the ground, and porches and surrounds centre on them. New in a design: `entrance.steps` and
   `entrance.surround`. A step of under 1.2 m in the front no longer cuts features.
-- `TOLD` in commons_tries.py: the photographed side where the user has said it.
-- `kit/deploy.py PATCH.py` applies asserted edits to the live files and bumps versions.
-- v74: 29 more hand-made buildings, by a subagent in `facades_uc/kit_hand/` (43 in all). Farm House's
+- `TOLD` in photos.py: the photographed side where the user has said it.
+- v74: 29 more hand-made buildings, by a subagent (43 in all). Farm House's
   Commons photo shows Mumford House; #716 is the fraternity. iHotel's east wing is newer than the LiDAR.
 - v75: designs in live.json may be `{parts: [...]}` like the hand-made ones; `handmade.json.gz` (43 kB)
-  is what browsers load, written by tools/handmade.py. v76-77: coffee button says BOOST, above HOP.
-- Qwen with parts (`kit/parts.py`, prompt `tools/design_prompt_parts.md`): it gets a LiDAR plan turned
+  is what browsers load, written by handmade.py. v76-77: coffee button says BOOST, above HOP.
+- Qwen with parts (`pipeline/designs/parts.py`, `prompts/parts.md`): it gets a LiDAR plan turned
   so that the photo side is at the bottom, a height table and up to 3 more photos; then a draft and two
   corrections, each with renders and a list of height differences. Drafts beat the one-block designs
   by far. Corrections bring heights closer (3.6 -> 1.7 m, 3.8 -> 1.6 m) but sometimes break things
   (Beckman round 2, Grainger round 3), so all three are offered as tries 1-3. They can ramble to the token limit:
-  the prompt asks for quick decisions. Results: top of `/www/buildings_kitchange.html`.
+  the prompt asks for quick decisions. Results: top of `/www/buildings/kit.html`.
 - The design run uses this from about the 92nd building on; earlier sheets are one-block designs.
+
+# 2026-12-13 - Git and one home for the source (v78)
+
+- All source is in this folder, under git; the user commits and handles the remotes. New layout:
+  `js/`, `data/`, `pipeline/` (`map/`, `designs/`, `facades/`, `profiling/`). The sections above
+  use the new paths; older chats use the old ones (`tools/`, `grind/`, `kit/`).
+- Removed: the single-file offline bundle (`serve.py` stays, for local play and tests), the
+  Haiku/Qwen pilot designs and report, `sim-dev`, all `live_backup_*`. Everything as it was before:
+  `/large/resources/chambana_backup_2026-12-13/` (two archives; can go once nobody misses anything).
+- The scripts serve the game themselves on localhost (`game.py`) and hand trial designs to the page
+  directly, so nothing temporary is written here and no address is needed. `SIM=/other/checkout` makes
+  them use another copy of the game, e.g. a git worktree for trying kit changes. The model's address
+  is in `~/.config/chambana/lumen_url`.
+- Python for the design scripts: `/large/resources/facades_uc/env/bin/python`. The run:
+  `pipeline/designs/run.py --start` (unit `chambana-designs`, log `facades_uc/designs/run.log`).
+  State, tries and picks are in `/large/resources/facades_uc/designs/`.
+- Pages moved to `/www/buildings/` (pick, byhand, progress, kit).
+
+## TODO
+
+- Redo the older one-block sheets that nobody has picked from with parts (finished before about
+  01:22 UTC on 2026-12-13). Delete their lines in `facades_uc/designs/tries.jsonl` and start the run.
+- Discuss splitting `game.js` (3300 lines: traffic, menus and sound, minimap and HUD, city).

@@ -1,6 +1,6 @@
 import * as THREE from './lib/three.module.min.js';
 import { FAMILY, facadeMaterial, wallColour, wallMaterial } from './facade.js?v=31';
-import { Front, addFeatures, customTexture, loadCustom, shapedRoof, slopedRoof, startSigns, updateSigns } from './custom.js?v=35';
+import { Front, addFeatures, customTexture, loadCustom, shapedRoof, slopedRoof, startSigns, updateSigns } from './custom.js?v=36';
 import { buildLandmarks, prepareLandmarks } from './landmarks.js?v=7';
 import { Race } from './race.js?v=28';
 import { ChannelBroker, LocalBroker, Relay, findLocalServer } from './relay.js?v=2';
@@ -390,7 +390,7 @@ function buildBuildings(list, custom) {
   const tiles = new Map();
   const tmp = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
   for (const b of list) {
-    if (b.x) continue;  // see tools/fix_overlaps.py
+    if (b.x) continue;  // see pipeline/map/fix_overlaps.py
     // walls assume a counter-clockwise outer ring (seen from above, north up) and clockwise holes
     const outer = ring2(b.p);
     if (THREE.ShapeUtils.isClockWise(outer)) outer.reverse();
@@ -2225,7 +2225,7 @@ function nextDelivery(news = '') {
 let food = null, foodMesh = null, foodLoading = null;
 function loadFood() {
   foodLoading ||= import('./food.js?v=3').then(async (m) => {
-    await m.loadShops('food.json?v=2');
+    await m.loadShops('data/food.json?v=2');
     food = m;
     foodMesh = m.foodMesh();
     beacon.add(foodMesh);
@@ -2728,7 +2728,7 @@ function savedSpot() {
 }
 setInterval(saveSpot, 5000);
 $('resume').addEventListener('click', () => { hideMenu(); });
-$('version').textContent = 'v77 · 2026-12-13';
+$('version').textContent = 'v78 · 2026-12-13';
 
 for (const btn of document.querySelectorAll('#menu button[data-mode]')) {
   btn.addEventListener('click', () => {
@@ -2771,14 +2771,14 @@ for (const btn of document.querySelectorAll('#menu button[data-mode]')) {
 async function loadMap() {
   if ('DecompressionStream' in window) {
     try {
-      const res = await fetch('map.json.gz?v=7');
+      const res = await fetch('data/map.json.gz?v=7');
       if (res.ok) {
         const ds = res.body.pipeThrough(new DecompressionStream('gzip'));
         return JSON.parse(await new Response(ds).text());
       }
     } catch (e) { /* fall through */ }
   }
-  return (await fetch('map.json?v=7')).json();
+  return (await fetch('data/map.json?v=7')).json();
 }
 
 // binary data file, gzipped where streams are supported
@@ -2795,8 +2795,8 @@ async function loadBinary(name) {
 
 async function load() {
   const layerWorker = startLayerWorker();
-  const tinFile = loadBinary('terrain.bin?v=3').catch(() => null);
-  const deckFile = fetch('bridges.json?v=1').then((r) => r.json()).catch(() => null);
+  const tinFile = loadBinary('data/terrain.bin?v=3').catch(() => null);
+  const deckFile = fetch('data/bridges.json?v=1').then((r) => r.json()).catch(() => null);
   const data = await loadMap();
   bounds = data.bounds;
   $('loading').textContent = 'Building the city…';
@@ -2813,8 +2813,8 @@ async function load() {
   const layersDone = buildLayersAsync(layerWorker, tin);
   // building designs; ?specs=name previews another set, ?specs=none turns them off
   const specs = (new URLSearchParams(location.search).get('specs') || '').replace(/[^\w-]/g, '');
-  const designs = specs === 'none' ? '' : specs ? `designs/${specs}.json`
-    : 'DecompressionStream' in window ? 'designs/live.json.gz' : 'designs/live.json';
+  const designs = specs === 'none' ? '' : specs ? `data/designs/${specs}.json`
+    : 'DecompressionStream' in window ? 'data/designs/live.json.gz' : 'data/designs/live.json';
   buildBuildings(data.buildings, await loadCustom(designs, prepareLandmarks(data.buildings), data.buildings));
   buildLandmarks(scene, gy);
   startSigns(scene, MOBILE ? 5 : 12);
@@ -2964,7 +2964,7 @@ function buildLabels(data) {
   };
   for (const l of data.landmarks) overRoof(l.n, l.x, -l.y, LABEL_KINDS.landmark);
   for (const n of data.named) if (n.a > 2500) overRoof(n.n, n.x, -n.y, LABEL_KINDS.big);
-  fetch('places.json?v=3').then((r) => r.json()).then((list) => {
+  fetch('data/places.json?v=3').then((r) => r.json()).then((list) => {
     for (const [name, x, y, pri] of list) {
       const b = insideBuilding(x, -y), s = signSpot(x, -y), g = gy(s.x, s.z);
       const top = b ? Math.max(g + 3, Math.min(g + 4.5, b.top)) : g + 4;

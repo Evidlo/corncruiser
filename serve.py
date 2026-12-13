@@ -14,25 +14,16 @@ endpoint that the game finds at ``mp/`` next to its page. Riders on the same net
 
 Usage:
     python3 serve.py [PORT] [DIRECTORY]
-
-A copy made by ``tools/build_offline.py`` carries the game itself and ignores DIRECTORY.
 """
 
-import base64
 import functools
-import gzip
-import io
 import json
-import mimetypes
 import queue
 import sys
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-import zipfile
 from pathlib import Path
 
-# Game files built into this script by tools/build_offline.py (base64 zip), else None.
-BUNDLE = None
 MAX_BODY = 64 * 1024
 HISTORY = 100
 listeners = {}  # topic -> set of queues
@@ -80,22 +71,10 @@ class Handler(SimpleHTTPRequestHandler):
         if path == '/':
             self.path = f'/landing.html{sep}{query}'
         if topic is None:
-            return self.serve_bundled() if FILES else super().do_GET()
+            return super().do_GET()
         if topic == 'ping':
             return self.reply(200, b'chambana-mp')
         self.stream(topic)
-
-    def serve_bundled(self):
-        """A file from the built-in bundle; a missing ``x`` is served from ``x.gz``."""
-        name = self.path.split('?', 1)[0].split('#', 1)[0].lstrip('/') or 'index.html'
-        name = name + 'index.html' if name.endswith('/') else name
-        body = FILES.get(name)
-        if body is None and name + '.gz' in FILES:
-            body = gzip.decompress(FILES[name + '.gz'])
-        if body is None:
-            return self.reply(404, b'not found')
-        kind = self.extensions_map.get(Path(name).suffix) or mimetypes.guess_type(name)[0]
-        self.reply(200, body, kind or 'application/octet-stream')
 
     def stream(self, topic):
         """Send every message posted to ``topic`` until the client goes away."""
@@ -146,24 +125,12 @@ class Handler(SimpleHTTPRequestHandler):
         self.reply(204)
 
 
-def unpack(bundle):
-    """Files of a base64 zip, by path."""
-    if not bundle:
-        return {}
-    with zipfile.ZipFile(io.BytesIO(base64.b64decode(bundle))) as z:
-        return {n: z.read(n) for n in z.namelist()}
-
-
-FILES = unpack(BUNDLE)
-
-
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
     root = Path(sys.argv[2] if len(sys.argv) > 2 else Path(__file__).parent).resolve()
     server = ThreadingHTTPServer(('0.0.0.0', port),
                                  functools.partial(Handler, directory=str(root)))
     server.daemon_threads = True
-    root = '(built-in game files)' if FILES else root
     print(f'Serving {root} on http://0.0.0.0:{port}/ (multiplayer relay at mp/)')
     server.serve_forever()
 

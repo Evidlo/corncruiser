@@ -4,7 +4,7 @@
 // thread builds the rest of the city (buildLayers, below).
 import * as THREE from './lib/three.module.min.js';
 
-// Ground surface: a TIN read from terrain.bin (format in tools/build_tin.py). Heights are
+// Ground surface: a TIN read from terrain.bin (format in pipeline/map/build_tin.py). Heights are
 // metres above its lowest vertex; x east, y north in local metres from (x0, y0).
 // A bucket grid of triangles answers point queries; the last hit is tried first.
 // World coordinates as in game.js: x east, z south.

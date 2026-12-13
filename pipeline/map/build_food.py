@@ -2,7 +2,7 @@
 
 Usage: build_food.py POIS.json MAP.json OUT.json
 
-POIS.json is the Overpass answer to tools/places.overpass (kept as
+POIS.json is the Overpass answer to places.overpass (kept as
 /large/resources/facades_uc/pois.json).  Output rows are
 [name, x, y, kind], x east and y north in metres; kind is a key of MENU in food.js.
 Places whose food can't be told from their tags or name are left out.

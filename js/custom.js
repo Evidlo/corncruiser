@@ -1,4 +1,4 @@
-// Hand- or model-designed buildings. A design spec (see tools/design_prompt.md) is keyed by
+// Hand- or model-designed buildings. A design spec (see pipeline/designs/prompts/) is keyed by
 // the building's first map vertex. Walls are drawn by the facade shader from a data texture
 // with one row per building; everything that sticks out is ordinary geometry.
 import * as THREE from './lib/three.module.min.js';
@@ -64,7 +64,7 @@ function extend(raw, top, rise) {
     roof: { ...raw.roof, type: rise ? 'sloped' : 'flat', height_m: rise || 0.3 } };
 }
 
-// Raise designs to the heights in designs/towers.json (tools/build_towers.py): either the whole
+// Raise designs to the heights in data/designs/towers.json (pipeline/map/build_towers.py): either the whole
 // building, or with extra blocks, appended to the list of buildings, that stand on its roof.
 function addTowers(towers, data, skip, list) {
   for (const b of [...list]) {
@@ -93,7 +93,7 @@ function addTowers(towers, data, skip, list) {
 }
 
 // Buildings put together from parts, each with an outline, height, roof and walls of its own
-// (designs/handmade.json, written by tools/handmade.py). The map's outline stays, unseen, for
+// (data/designs/handmade.json, written by pipeline/designs/handmade.py). The map's outline stays, unseen, for
 // collisions and the name.
 function addParts(made, data, skip, list) {
   for (const b of [...list]) {
@@ -134,7 +134,7 @@ export async function loadCustom(url, extra = {}, list = []) {
     console.warn('designs', e);
   }
   if (url) try {
-    const res = await fetch('designs/towers.json', { cache: 'no-cache' });
+    const res = await fetch('data/designs/towers.json', { cache: 'no-cache' });
     if (res.ok) addTowers(await res.json(), data, extra, list);
   } catch (e) {
     console.warn('towers', e);
@@ -144,7 +144,7 @@ export async function loadCustom(url, extra = {}, list = []) {
   if (url) {
     let made = {};
     try {
-      const gz = url.endsWith('.gz'), res = await fetch(`designs/handmade.json${gz ? '.gz' : ''}`, { cache: 'no-cache' });
+      const gz = url.endsWith('.gz'), res = await fetch(`data/designs/handmade.json${gz ? '.gz' : ''}`, { cache: 'no-cache' });
       if (res.ok) made = gz ? JSON.parse(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).text()) : await res.json();
     } catch (e) {
       console.warn('handmade', e);

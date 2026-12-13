@@ -2,7 +2,7 @@
 
 Usage: build_bridges.py BRIDGES.json MAP.json DECK17.npz OUT.json
 
-BRIDGES.json is the Overpass answer for tools/bridges.overpass (kept in
+BRIDGES.json is the Overpass answer for bridges.overpass (kept in
 /large/resources/facades_uc/osm_bridges). DECK17.npz holds the LiDAR bridge-deck points
 (ASPRS class 17, x/y/z in map metres); write it with ``--deck17`` from the raw EPT tiles
 in /large/resources/lidar_uc_2019/ept (needs laspy + lazrs):

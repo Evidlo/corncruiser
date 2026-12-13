@@ -2,14 +2,14 @@
 
 A design's walls have the height of the photographed wall, which on many buildings belongs to
 a low wing. This compares each live design with the LiDAR roof heights and writes
-designs/towers.json: {building key: {"w": the design's wall height, "t": [tower, ...]}}, where a
+data/designs/towers.json: {building key: {"w": the design's wall height, "t": [tower, ...]}}, where a
 tower is {"h": eaves height in m, "r": height of a sloped roof above that (if any), "p": outline
 in decimetres}, or no "p" if the whole building is that high. The game (custom.js) continues
 the design's storeys up to it. A roof that slopes up from the design's own wall is no tower;
 what counts is the height at the edge of the raised part. Houses are left to the design. An entry whose "w" no longer matches the
 design is ignored, so rerun this after new designs go live.
 
-Usage: uv run --with numpy --with scipy --with shapely python tools/build_towers.py
+Usage: uv run --with numpy --with scipy --with shapely python pipeline/map/build_towers.py
 """
 
 import gzip
@@ -22,7 +22,7 @@ from shapely import affinity
 from shapely.geometry import Polygon, box
 from shapely.ops import unary_union
 
-SIM = Path(__file__).resolve().parent.parent
+SIM = Path(__file__).resolve().parents[2]
 CELL = 1.5           # raster size, m
 RISE = 4.0           # a tower stands at least this far above the wall
 AREA = 70.0          # and covers this many square metres
@@ -148,8 +148,8 @@ def survey(b, wall):
 
 
 def main():
-    B = json.load(open(SIM / "map.json"))["buildings"]
-    live = {k: d for k, d in json.load(gzip.open(SIM / "designs/live.json.gz")).items() if "parts" not in d}
+    B = json.load(open(SIM / "data/map.json"))["buildings"]
+    live = {k: d for k, d in json.load(gzip.open(SIM / "data/designs/live.json.gz")).items() if "parts" not in d}
     res = {}
     for i, b in enumerate(B):
         key = f"{b['p'][0]},{b['p'][1]}"
@@ -171,7 +171,7 @@ def main():
             f"{h}{f'+{r}' if r else ''} m "
             f"{'(all)' if p is None else f'({p.area / area:.0%}, {len(p.exterior.coords) - 1} corners)'}"
             for h, r, p in found))
-    (SIM / "designs/towers.json").write_text(json.dumps(res, separators=(",", ":")))
+    (SIM / "data/designs/towers.json").write_text(json.dumps(res, separators=(",", ":")))
     print(len(res), "buildings")
 
 

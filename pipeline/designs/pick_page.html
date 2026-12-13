@@ -1,0 +1,82 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Building designs to choose from</title><style>
+body { margin: 0 auto; max-width: 1700px; padding: 16px 16px 150px; font: 15px/1.5 system-ui, sans-serif; color: #13294b; background: #fff; }
+h2 { font-size: 17px; margin: 0 0 4px; } small { color: #5c6675; font-weight: 400; } a { color: #b5391b; }
+article { margin: 0 0 26px; } .wide { overflow-x: auto; } .sheet { position: relative; min-width: 760px; }
+.sheet img { width: 100%; display: block; }
+.sheet button { position: absolute; top: 0; bottom: 0; width: 20%; padding: 0; border: 0; background: none; cursor: pointer; font: 650 15px system-ui, sans-serif; color: #fff; }
+.sheet button:hover { box-shadow: inset 0 0 0 4px #f2a08c; } .sheet button:focus-visible { outline: 3px solid #13294b; outline-offset: -3px; }
+.sheet button[aria-pressed=true] { box-shadow: inset 0 0 0 6px #e84a27; }
+.sheet button span { display: none; position: absolute; right: 0; top: 0; padding: 4px 10px; background: #e84a27; }
+.sheet button[aria-pressed=true] span { display: block; }
+.more { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 5px; }
+.more button, #bar button { font: 600 14px system-ui, sans-serif; padding: 6px 12px; border: 1px solid #13294b; border-radius: 5px; background: #fff; color: #13294b; cursor: pointer; }
+.more input { flex: 1 1 260px; max-width: 620px; font: 14px system-ui, sans-serif; padding: 6px 8px; border: 1px solid #9aa4b4; border-radius: 5px; color: #13294b; background: #fff; }
+.more button[aria-pressed=true] { background: #e84a27; border-color: #e84a27; color: #fff; }
+#bar { position: fixed; left: 0; right: 0; bottom: 0; background: #13294b; color: #fff; padding: 10px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+#bar textarea { flex: 1 1 260px; height: 58px; font: 13px ui-monospace, monospace; border: 0; border-radius: 5px; padding: 6px; box-sizing: border-box; }
+#bar #copy { background: #e84a27; border-color: #e84a27; color: #fff; } body.todo article.picked { display: none; }</style></head><body>
+<h1>Building designs to choose from</h1><p>Click the best version of each building: <b>Now</b> keeps what the game shows, or pick one of the tries.
+Click it again to undo. If none will do, choose <b>Do it by hand</b>. Use the note for anything else, such as which side the photo shows; a note without a pick is fine too.
+Picks and notes are remembered in this browser. When you're ready, press <b>Copy picks</b> and paste them into the chat; a partial list is fine.
+To carry on from a copied list, paste it into the box at the bottom: it is added to what's here. Nothing changes in the game until you send it.</p>
+<p>On sheets made since 13 December, Try 1 is a draft in parts and Tries 2 and 3 are corrections of it; the last isn't always the best.</p>
+<p>COUNT buildings so far, newest first. "Side uncertain" means the photo doesn't record where it was taken from.</p>
+ROWS
+<div id="bar"><span id="n" role="status"></span><textarea id="out" aria-label="Your picks and notes; paste a list here to load it" placeholder="Picks appear here. Paste a list to load it." spellcheck="false"></textarea>
+<button id="copy" type="button">Copy picks</button><label><input type="checkbox" id="todo"> Only show unpicked</label><button id="clear" type="button">Clear all</button></div>
+<script>
+const $ = (q) => document.querySelector(q), all = [...document.querySelectorAll('article')];
+const load = (k) => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (e) { return {}; } };  // private window: lasts until reload
+const picks = load('chambana-picks'), notes = load('chambana-pick-notes');
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* as above */ } };
+let said = 0;
+function say(text) { $('#n').textContent = text; clearTimeout(said); said = setTimeout(show, 4000); }
+function show() {
+  const out = [];
+  let n = 0, m = 0;
+  for (const a of all) {
+    const id = a.dataset.id, v = picks[id], note = (notes[id] || '').trim(), field = a.querySelector('input');
+    for (const b of a.querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.v === v);
+    if (field !== document.activeElement) field.value = notes[id] || '';
+    a.classList.toggle('picked', !!v);
+    n += v ? 1 : 0; m += note ? 1 : 0;
+    if (v || note) out.push(`${a.dataset.b}=${v || '?'}${note ? ' ' + JSON.stringify(note) : ''}`);
+  }
+  clearTimeout(said);
+  $('#n').textContent = `${n} of ${all.length} picked${m ? `, ${m} note${m > 1 ? 's' : ''}` : ''}`;
+  $('#out').value = out.length ? 'picks:\n' + out.join('\n') : '';
+}
+function save() { store('chambana-picks', picks); store('chambana-pick-notes', notes); show(); }
+// add a copied list to what is here; a later line for a building wins
+function read(text) {
+  let n = 0, odd = 0;
+  for (const [, b, v, q] of text.matchAll(/(\d+)\s*=\s*(\w+|\?)(?:[^\S\n]*["“]((?:[^"”\\]|\\.)*)["”])?/g)) {
+    const a = all.find((x) => x.dataset.b === b), id = a?.dataset.id;
+    if (!a || (v !== '?' && !a.querySelector(`button[data-v="${v}"]`))) { odd++; continue; }
+    if (v !== '?') picks[id] = v;
+    if (q !== undefined) { try { notes[id] = JSON.parse(`"${q}"`); } catch (e) { notes[id] = q; } }
+    n++;
+  }
+  save();
+  say(n || odd ? `Loaded ${n}${odd ? `; ${odd} not on this page` : ''}` : 'No picks found in that text');
+}
+for (const a of all) {
+  const id = a.dataset.id, field = a.querySelector('input');
+  for (const b of a.querySelectorAll('button')) b.addEventListener('click', () => {
+    if (picks[id] === b.dataset.v) delete picks[id]; else picks[id] = b.dataset.v;
+    save();
+  });
+  field.addEventListener('input', () => { if (field.value.trim()) notes[id] = field.value; else delete notes[id]; save(); });
+}
+$('#out').addEventListener('paste', (e) => { e.preventDefault(); read(e.clipboardData.getData('text')); });
+$('#out').addEventListener('change', (e) => read(e.target.value));   // typed, or pasted by a keyboard that sends no paste event
+$('#todo').addEventListener('change', (e) => document.body.classList.toggle('todo', e.target.checked));
+$('#clear').addEventListener('click', () => { if (confirm('Clear all your picks and notes?')) { for (const o of [picks, notes]) for (const k of Object.keys(o)) delete o[k]; save(); } });
+$('#copy').addEventListener('click', async () => {
+  const t = $('#out');
+  try { await navigator.clipboard.writeText(t.value); } catch (e) { t.select(); document.execCommand('copy'); }
+  $('#copy').textContent = 'Copied'; setTimeout(() => { $('#copy').textContent = 'Copy picks'; }, 1500);
+});
+show();
+</script></body></html>

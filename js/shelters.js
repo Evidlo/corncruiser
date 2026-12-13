@@ -1,5 +1,5 @@
 // Bus shelters: a thin dark roof on posts, glazed at the back and both ends, with a bench, open
-// towards the road. tools/fix_shelters.py marks them in map.json: t: 'bus', o: the bearing of the
+// towards the road. pipeline/map/fix_shelters.py marks them in map.json: t: 'bus', o: the bearing of the
 // open side. Their posts and panes are far too small for the walls of an ordinary building.
 import * as THREE from './lib/three.module.min.js';
 

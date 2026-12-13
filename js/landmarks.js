@@ -305,7 +305,7 @@ function almaMater() {
   return m;
 }
 
-// ---- design specs for walls (format: tools/design_prompt.md) ------------------------------
+// ---- design specs for walls (format: pipeline/designs/prompts/) ------------------------------
 const win = (style, width, height, sill, more = {}) => ({ style, width, height, sill, group: 1, panes_x: 2, panes_y: 3, surround: 'lintel', ...more });
 const plainBrick = (wall, color) => ({ face: 0, wall_height_m: wall, storeys: [{ count: 1, height: 1, material: 'brick', color, window: { style: 'none' } }],
   bay_width_m: 5, cornice: { height_m: 0.5, overhang_m: 0.1, color: '#5a3227' }, roof: { type: 'flat', color: '#8d8780' }, features: [] });

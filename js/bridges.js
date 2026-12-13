@@ -1,6 +1,6 @@
 // Grade-separated crossings: bridge decks drawn as solid geometry, and the level logic
 // that keeps riders, cars and pedestrians on the deck or underneath it.
-// Data: bridges.json from tools/build_bridges.py (decimetres, x east / y north).
+// Data: bridges.json from pipeline/map/build_bridges.py (decimetres, x east / y north).
 import * as THREE from './lib/three.module.min.js';
 import { snowOnTop } from './season.js?v=1';
 

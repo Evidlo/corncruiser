@@ -94,7 +94,7 @@ function addTowers(towers, data, skip, list) {
 
 // Buildings put together from parts, each with an outline, height, roof and walls of its own
 // (data/designs/handmade.json, written by pipeline/designs/handmade.py). The map's outline stays, unseen, for
-// collisions and the name.
+// the name.
 function addParts(made, data, skip, list) {
   for (const b of [...list]) {
     const k = `${b.p[0]},${b.p[1]}`;
@@ -745,7 +745,8 @@ function entrance(gb, F, spec, base, out, up, head) {
 }
 const STEP = new THREE.Color('#b5aea1');
 
-export function addFeatures(gb, F, spec, base, top, ground) {
+// `solid` takes the place of gb for shapes large enough to stop a rider or be ridden on
+export function addFeatures(gb, F, spec, base, top, ground, solid = gb) {
   const faces = {};
   let cover = 0, up = 0, head = 99;
   if (spec.door && ground) {
@@ -762,7 +763,7 @@ export function addFeatures(gb, F, spec, base, top, ground) {
     const G = Number.isFinite(f.face) ? (faces[f.face] ||= new Front({ face: f.face }, F.ring)) : F;
     const n = Math.round(num(f.repeat, 1, 40, 1));
     if (n < 2 && f.at !== undefined && f.type === 'panel') { atWidth(gb, G, spec, f, f.at, base, top); continue; }
-    if (n < 2) { FEATURES[f.type](gb, G, spec, f, base, top); continue; }
+    if (n < 2) { FEATURES[f.type](f.type === 'vault' ? solid : gb, G, spec, f, base, top); continue; }
     // evenly spaced between `from` and `to`
     const a = num(f.from, 0, 1, 0), b = num(f.to, 0, 1, 1);
     for (let i = 0; i < n; i++) {

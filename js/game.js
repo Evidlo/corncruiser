@@ -1,16 +1,17 @@
 import * as THREE from './lib/three.module.min.js';
 import { FAMILY, facadeMaterial, wallColour, wallMaterial } from './facade.js?v=31';
-import { Front, addFeatures, customTexture, loadCustom, shapedRoof, slopedRoof, startSigns, updateSigns } from './custom.js?v=36';
-import { buildLandmarks, prepareLandmarks } from './landmarks.js?v=7';
+import { Front, addFeatures, customTexture, loadCustom, shapedRoof, slopedRoof, startSigns, updateSigns } from './custom.js?v=37';
+import { buildLandmarks, prepareLandmarks } from './landmarks.js?v=8';
 import { Race } from './race.js?v=28';
 import { ChannelBroker, LocalBroker, Relay, findLocalServer } from './relay.js?v=2';
 import { buildLayers, gy, loadTerrain, terrain } from './ground.js?v=1';
-import { buildTombs } from './tombs.js?v=3';
+import { buildTombs } from './tombs.js?v=4';
 import { VEHICLES, disposeVehicle, makeVehicle } from './vehicles.js?v=4';
 import { BLOCKED, buildBridges, clearCamera, cutLines, deckAt, level, levelAlong, loadBridges,
-  move as bridgeMove, surface } from './bridges.js?v=3';
+  move as bridgeMove, offParapet, surface } from './bridges.js?v=4';
 import { GROUND_SNOW, HAT, SEASONS, groundSeason, seasonFor, showSeason, treeSeason } from './season.js?v=1';
-import { roofY, skirtWidth } from './roofs.js?v=1';
+import { roofY, skirtWidth } from './roofs.js?v=2';
+import { Solids } from './solids.js?v=1';
 import { drawPosts, drawShelter } from './shelters.js?v=1';
 import { Coffee } from './coffee.js?v=3';
 
@@ -213,9 +214,11 @@ class Grid {
 }
 
 const wallGrid = new Grid(12);   // building edges: [ax, az, bx, bz, roof record]
-const treeGrid = new Grid(12);   // tree trunks: [x, z, r]
+const treeGrid = new Grid(12);   // tree trunks and headstones: [x, z, r, height]
 const bldGrid = new Grid(40);    // building index for point-in-building tests
 const roofGrid = new Grid(40);   // roof records (roofs.js)
+const solids = new Solids();     // landmarks, vaults and shaped roofs, as triangles
+const ON_SOLID = {};             // stands for a roof record when that is what the rider is on
 const nameGrid = new Grid(30);   // named road segments
 const roadGrid = new Grid(30);   // every road/path segment, for snapping landmarks
 let buildings = [];
@@ -246,10 +249,12 @@ function roofUnder(x, z, y, on = null) {
   let best = null;
   roofTop = -Infinity;
   for (const r of roofGrid.query(x, z)) {
-    if (r.shut || (r !== on && r.eave > y + STEP_UP) || !within(r, x, z)) continue;
+    if ((r !== on && r.eave > y + STEP_UP) || !within(r, x, z)) continue;
     const h = roofY(r, x, z);
     if (h > roofTop && (r === on || h <= y + STEP_UP)) { best = r; roofTop = h; }
   }
+  const h = solids.top(x, z, y + STEP_UP);
+  if (h > roofTop) { best = ON_SOLID; roofTop = h; }
   return best;
 }
 // is the point (x, y, z) inside a building, between the foot of its walls and its roof?
@@ -371,7 +376,7 @@ function pitchedRoof(gb, b, E, H, roofCol, wallCol) {
   for (const t of [[a, bq, c], [a, c, d]]) gb.tri(...faceDown(t), [0, -1, 0], SOFFIT, uv);
 }
 
-// takes the place of a GeoBuilder for buildings that only collide
+// takes the place of a GeoBuilder for buildings that aren't drawn
 const UNSEEN = { tri() {} };
 // move a counter-clockwise ring's walls inwards
 function shrink(ring, d) {
@@ -429,18 +434,18 @@ function buildBuildings(list, custom) {
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const v of outer) { x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, -v.y); z1 = Math.max(z1, -v.y); }
     const skirt = spec && !pitched && spec.roof.sloped;
-    // open: a roof on posts, the floors over a passage or a part that doesn't collide (addParts
-    // in custom.js); blocks raised on a roof (b.key) have walls
-    const open = !solid && !(b.key && !b.part);
+    // open: a roof on posts or the floors over a passage; blocks raised on a roof and the parts
+    // of a building (b.key, custom.js) have walls
+    const open = !solid && !b.key;
     const rec = { outer, holes, x0, x1, z0, z1, name: b.n, h, top,
       roof: { outer, holes, x0, x1, z0, z1, bottom, eave: wallTop, top: skirt ? top + spec.roof.h : top,
         ob: pitched ? b.ob : null, hip: b.rf === 'h', over: OVERHANG,
-        inset: skirt ? skirtWidth(outer, spec.roof) : 0, open,
-        shut: !!(b.shut || b.bare || (spec && (spec.roof.shape || spec.features.some((f) => f && f.type === 'vault')))) } };
-    roofGrid.addBox(x0, z0, x1, z1, rec.roof);
+        inset: skirt ? skirtWidth(outer, spec.roof) : 0, open } };
+    if (!b.bare) roofGrid.addBox(x0, z0, x1, z1, rec.roof);
     const tk = tileKey(outer[0].x, -outer[0].y);
     let gb = b.bare ? UNSEEN : tiles.get(tk);
     if (!gb) tiles.set(tk, (gb = new GeoBuilder()));
+    const both = { tri(a, c, d, ...look) { gb.tri(a, c, d, ...look); solids.tri(a, c, d); } };
     if (b.t === 'bus') {
       for (const s of drawShelter(gb, outer, b.o, base, h)) {
         wallGrid.addBox(Math.min(s[0], s[2]) - 1, Math.min(s[1], s[3]) - 1, Math.max(s[0], s[2]) + 1, Math.max(s[1], s[3]) + 1, [...s, rec.roof]);
@@ -475,7 +480,7 @@ function buildBuildings(list, custom) {
           gb.tri(A0, A1, C1, n, col, [...uvA0, ...uvA1, ...uvC1], fac, fx, fw);
         }
         // collision segment
-        if (rec.roof.open) continue;
+        if (rec.roof.open || b.bare) continue;
         const seg = [a.x, -a.y, c.x, -c.y, rec.roof];
         wallGrid.addBox(Math.min(seg[0], seg[2]) - 1, Math.min(seg[1], seg[3]) - 1,
           Math.max(seg[0], seg[2]) + 1, Math.max(seg[1], seg[3]) + 1, seg);
@@ -489,8 +494,8 @@ function buildBuildings(list, custom) {
     if (spec) {
       if (!pitched && spec.cornice.h > 0.05) cornice(gb, outer, top, spec.cornice.col, spec.cornice.out, spec.cornice.h);
       if (!pitched && spec.roof.sloped) slopedRoof(gb, outer, top, spec);
-      if (!pitched && spec.roof.shape) shapedRoof(gb, outer, top, spec);
-      addFeatures(gb, specFront, spec, base, wallTop, gy);
+      if (!pitched && spec.roof.shape) shapedRoof(both, outer, top, spec);
+      addFeatures(gb, specFront, spec, base, wallTop, gy, both);
     } else if (!pitched && style >= 0 && style !== FAMILY.glass && style !== FAMILY.garage) {
       cornice(gb, outer, top, col.clone().lerp(CORNICE, 0.5));
     }
@@ -755,7 +760,7 @@ function buildTrees(flat, lidar) {
       m.compose(p.set(x, g0 + cy, z), q, sc.set(r, r * (0.9 + rand() * 0.3), r));
       crowns.setMatrixAt(k, m);
       picks[2 * k] = rand(); picks[2 * k + 1] = rand();   // colour and shade
-      treeGrid.addBox(x - 1, z - 1, x + 1, z + 1, [x, z, 0.35]);
+      treeGrid.addBox(x - 1, z - 1, x + 1, z + 1, [x, z, 0.35, 3]);
     });
     trunks.castShadow = crowns.castShadow = true;
     trunks.userData.cullDist = crowns.userData.cullDist = TREE_VIEW;
@@ -1810,10 +1815,15 @@ function collide() {
         moved = true;
       }
     }
+    const away = solids.push(state, state.alt, BIKE_R);
+    if (away) {
+      hit = Math.max(hit, Math.sign(state.v) * (Math.sin(state.h) * away[0] + Math.cos(state.h) * away[1]));
+      moved = true;
+    }
     for (const t of treeGrid.query(state.x, state.z)) {
-      const [tx, tz, tr] = t;
+      const [tx, tz, tr, height] = t;
       const ox = state.x - tx, oz = state.z - tz, d = Math.hypot(ox, oz), r = tr + BIKE_R;
-      if (d < r && d > 1e-6 && state.alt - gy(tx, tz) < 3) {
+      if (d < r && d > 1e-6 && state.alt - gy(tx, tz) < height) {
         state.x = tx + (ox / d) * r; state.z = tz + (oz / d) * r;
         const fx = -Math.sin(state.h), fz = -Math.cos(state.h);
         hit = Math.max(hit, Math.abs(fx * ox / d + fz * oz / d));
@@ -1838,6 +1848,7 @@ function levelRider(px, pz, feet) {
   if (riderTo(nx, nz, feet)) return 0;
   if (riderTo(nx, pz, feet) || riderTo(px, nz, feet)) return 0.2;
   state.x = px; state.z = pz;
+  if (state.deck >= 0) offParapet(state.deck, state, BIKE_R);
   return 1;
 }
 
@@ -1962,6 +1973,13 @@ function updateCamera(dt) {
         camPos.x = bx + dx * f; camPos.z = bz + dz * f;
         break;
       }
+    }
+  }
+  if (camMode !== 2) {
+    const f = solids.sight([bx, by + 1, bz], [camPos.x, camPos.y, camPos.z]);
+    if (f < 1) {
+      const k = Math.max(0.12, f - 0.1);
+      camPos.x = bx + (camPos.x - bx) * k; camPos.z = bz + (camPos.z - bz) * k;
     }
   }
   // above the ground or the rider's deck, and out of every deck slab
@@ -2728,7 +2746,7 @@ function savedSpot() {
 }
 setInterval(saveSpot, 5000);
 $('resume').addEventListener('click', () => { hideMenu(); });
-$('version').textContent = 'v78 · 2026-12-13';
+$('version').textContent = 'v79 · 2026-12-13';
 
 for (const btn of document.querySelectorAll('#menu button[data-mode]')) {
   btn.addEventListener('click', () => {
@@ -2816,7 +2834,7 @@ async function load() {
   const designs = specs === 'none' ? '' : specs ? `data/designs/${specs}.json`
     : 'DecompressionStream' in window ? 'data/designs/live.json.gz' : 'data/designs/live.json';
   buildBuildings(data.buildings, await loadCustom(designs, prepareLandmarks(data.buildings), data.buildings));
-  buildLandmarks(scene, gy);
+  buildLandmarks(scene, gy, solids);
   startSigns(scene, MOBILE ? 5 : 12);
   buildTrees(data.trees, data.ltrees);
   buildTraffic();
@@ -2845,7 +2863,7 @@ async function load() {
     if (qs.get('steer')) keys.add(qs.get('steer') === 'l' ? 'KeyA' : 'KeyD');
     if (qs.get('cam')) camMode = +qs.get('cam');
     if (qs.get('night')) { nightTarget = 1; NIGHT.value = 1; }
-    if (qs.get('debug')) window.__dbg = { buildings, coffee: () => coffee, surface, treesDropped: () => treesDropped, walkNet, mp, race, unreachable: () => named.filter((b) => b.a > 250)
+    if (qs.get('debug')) window.__dbg = { buildings, solids, step, keys, treeGrid, coffee: () => coffee, surface, treesDropped: () => treesDropped, walkNet, mp, race, unreachable: () => named.filter((b) => b.a > 250)
       .filter((b) => { const s = freeSpotNear(b.x, b.z); return !reachable(s.x, s.z); }).map((b) => b.n), delivery: () => delivery, traffic, renderer, culled, camera, state, studio: (s) => { studio = s; } };
     if (qs.get('debug')) setTimeout(() => console.log('tris', renderer.info.render.triangles, 'calls', renderer.info.render.calls), 3000);
     if (qs.get('debug')) setTimeout(() => {

@@ -44,6 +44,7 @@ unless they have a path):
 | Landmarks modelled in code | `landmarks.js` |
 | Ground as a triangle mesh, height queries (`gy`), road and path layers (also run as a worker) | `ground.js` |
 | Bridges and underpasses; landing on roofs | `bridges.js`, `roofs.js` |
+| Collisions with landmarks, vaults and shaped roofs, by their triangles | `solids.js` |
 | Bus shelters; headstones; seasons; coffee boost | `shelters.js`, `tombs.js`, `season.js`, `coffee.js` |
 | Bike, onewheel, moped and their rider | `vehicles.js` |
 | Delivery orders and food models; online rounds | `food.js`, `food_more.js`, `race.js` |

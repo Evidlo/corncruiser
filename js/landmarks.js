@@ -214,15 +214,16 @@ function stateFarm() {
 
 function stadium() {
   const X = -848, Y = -855, m = new Model(X, Y), SEAT = '#b3b7bb', TRIM = '#cfc3ab', S = -922, N = -788;
-  // field
-  m.box(-888, -808, -930, -782, -2.4, -0.6, '#4c8a43').box(-874, -825, -907, -798, -0.6, -0.5, '#5a9a4c');
-  m.box(-874, -825, -907, -898, -0.5, -0.45, '#e06a32').box(-874, -825, -807, -798, -0.5, -0.45, '#e06a32');
-  for (let i = 0; i < 11; i++) m.box(-874, -825, -898.1 + i * 9.1, -897.8 + i * 9.1, -0.5, -0.44, '#f2f2ee');
+  // the bowl: the ground inside lies 3 m below the base, which is the ground at the west wall
+  const LOW = -4, FRONT = -2.85;
+  m.box(-888, -808, -932, -782, LOW, -2.9, '#4c8a43').box(-874, -825, -907, -798, -2.9, -2.8, '#5a9a4c');
+  m.box(-874, -825, -907, -898, -2.8, -2.75, '#e06a32').box(-874, -825, -807, -798, -2.8, -2.75, '#e06a32');
+  for (let i = 0; i < 11; i++) m.box(-874, -825, -898.1 + i * 9.1, -897.8 + i * 9.1, -2.8, -2.74, '#f2f2ee');
   // east: two decks in front of the arcaded outer wall
-  m.sweep([[-808, -2], [-808, 0], [-788, 6], [-788, 14], [-757, 32.5], [-757, -2]], S, N, SEAT);
+  m.sweep([[-808, LOW], [-808, FRONT], [-788, 6], [-788, 14], [-757, 32.5], [-757, LOW]], S, N, SEAT);
   m.box(-757, -750, S, N, -1, 29, BRICK).box(-757.3, -749.6, S, N, 28.2, 29.4, TRIM).box(-757.2, -749.7, S, N, 11, 11.8, TRIM);
   // west: lower deck and outer wall; the press box is its own building
-  m.sweep([[-890, -2], [-920, -2], [-920, 18], [-913, 15], [-913, 5], [-890, 0]], S, N, SEAT);
+  m.sweep([[-890, LOW], [-920, LOW], [-920, 18], [-913, 15], [-913, 5], [-890, FRONT]], S, N, SEAT);
   m.box(-949, -944, S, N, -1, 27, BRICK).box(-949.4, -943.6, S, N, 26.2, 27.4, TRIM).box(-949.3, -943.7, S, N, 11, 11.8, TRIM);
   for (let y = S + 5; y < N - 3; y += 7.6) {
     for (const [x, t] of [[-749.9, HALF], [-949.1, -HALF]]) {
@@ -236,17 +237,17 @@ function stadium() {
     const a = (i / 18) * Math.PI, b = ((i + 1) / 18) * Math.PI;
     const [p, q, r, s] = [ring(a, 42, 9), ring(b, 42, 9), ring(b, 72, 37), ring(a, 72, 37)];
     const tri = (...v) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v.flatMap(([x, y, u]) => [x - X, u, Y - y]), 3)); g.computeVertexNormals(); return g; };
-    m.add(tri([...p, 0.5], [...s, 10.5], [...r, 10.5], [...p, 0.5], [...r, 10.5], [...q, 0.5]), SEAT, X, Y, 0);
+    m.add(tri([...p, FRONT], [...r, 10.5], [...s, 10.5], [...p, FRONT], [...q, FRONT], [...r, 10.5]), SEAT, X, Y, 0);
     m.add(tri([...s, -1], [...r, -1], [...r, 10.5], [...s, -1], [...r, 10.5], [...s, 10.5]).scale(1, 1, 1), BRICK, X, Y, 0);
     m.add(tri([...s, -1], [...r, 10.5], [...r, -1], [...s, -1], [...s, 10.5], [...r, 10.5]), BRICK, X, Y, 0);
   }
   // north end
-  m.box(-892, -812, -766, -753, -1, 13.5, BRICK).box(-892.3, -811.7, -766.3, -752.7, 12.8, 14, TRIM);
+  m.box(-892, -812, -766, -753, LOW, 13.5, BRICK).box(-892.3, -811.7, -766.3, -752.7, 12.8, 14, TRIM);
   m.box(-890, -814, -766.5, -765.8, 2, 11, '#4a5560');
   // corner towers
   for (const x of [-931, -769]) {
     for (const y of [-774, -932]) {
-      m.block(x, y, -1, 25, 33, 21, BRICK).block(x, y, 11, 11.9, 33.6, 21.6, TRIM).block(x, y, 24.2, 25.8, 34, 22, TRIM).pyramid(x, y, 25.8, 29, 5.5, '#93aaa8');
+      m.block(x, y, LOW, 25, 33, 21, BRICK).block(x, y, 11, 11.9, 33.6, 21.6, TRIM).block(x, y, 24.2, 25.8, 34, 22, TRIM).pyramid(x, y, 25.8, 29, 5.5, '#93aaa8');
       for (const [oy, t] of [[-10.6, 0], [10.6, Math.PI]]) for (const k of [-6, 0, 6]) m.plate([[-1.6, 14], [1.6, 14], [1.6, 22.5], [-1.6, 22.5]], 0.15, '#6a675f', x + k, y + oy, t);
     }
   }
@@ -361,7 +362,8 @@ let models = [];
 
 /**
  * Edit the list of buildings before the city is built: hide or reshape the generic versions.
- * b.x leaves a building out; b.bare keeps only its collision. Returns design specs by key.
+ * b.x leaves a building out; b.bare isn't drawn and doesn't stop anybody, but still counts as a
+ * building for names, trees and stops. Returns design specs by key.
  */
 export function prepareLandmarks(list) {
   const specs = {}, made = [];
@@ -395,7 +397,7 @@ export function prepareLandmarks(list) {
   design(named('Foellinger Auditorium'), FOELLINGER);
   design(named('Champaign County Courthouse'), COURT);
   design([...at(-11, -193.5, (b) => b.h === 125), ...named('University of Illinois Observatory')], OBSERVATORY, (b) => { b.h = 52; });
-  for (const b of named('State Farm Center')) Object.assign(b, { h: 32, shut: 1, c: 'std', k: '#c9c4b8', fx: null, r: '#b9b3a6' });
+  for (const b of named('State Farm Center')) Object.assign(b, { h: 32, c: 'std', k: '#c9c4b8', fx: null, r: '#b9b3a6' });
   for (const b of at(-850, -855, (q) => q.h === 178)) b.bare = 1;
   for (const b of named('Gies Memorial Stadium')) b.x = 1;
   for (const b of at(-932, -855, (q) => q.h === 418)) Object.assign(b, { k: '#d9dcdf', fx: [90, 60, 4, 0] });
@@ -438,8 +440,8 @@ const MASONRY_GLSL = `
   }
 `;
 
-/** gy(x, z) is the ground height at world coordinates. */
-export function buildLandmarks(scene, gy) {
+/** gy(x, z) is the ground height at world coordinates; solids (solids.js) gets the triangles. */
+export function buildLandmarks(scene, gy, solids) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = 'attribute vec3 wall; varying vec3 vWall;\n' + sh.vertexShader.replace(
@@ -450,6 +452,10 @@ export function buildLandmarks(scene, gy) {
       // a little bounce light, as on the other buildings
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * 0.15;');
   };
-  for (const [m, x = m.x, y = m.y] of models) scene.add(m.mesh(gy(x, -y), mat));
+  for (const [m, x = m.x, y = m.y] of models) {
+    const base = gy(x, -y);
+    scene.add(m.mesh(base, mat));
+    solids.add(m.pos, m.x, base, -m.y);
+  }
   models = [];
 }

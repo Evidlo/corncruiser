@@ -112,7 +112,7 @@ function edgeDist(x, y, r) {
  *   scene: THREE.Scene.
  *   data: map.json contents (uses `roads` and `bounds`).
  *   env: {gy, insideBuilding, onCarriageway, treeGrid, mobile} from game.js;
- *     treeGrid entries are [x, z, r] circles and receive the upright stones.
+ *     treeGrid entries are [x, z, r, height] and receive the upright stones.
  *
  * Returns:
  *   Number of stones placed.
@@ -222,6 +222,7 @@ export function buildTombs(scene, data, env) {
     lists.forEach((list, k) => {
       if (!list.length) return;
       const [geo, cr] = kinds[k];
+      geo.computeBoundingBox();
       const mesh = new THREE.InstancedMesh(geo, mat, list.length);
       list.forEach((s, i) => {
         const tilt = 0.015 + s.old * 0.06;
@@ -234,7 +235,8 @@ export function buildTombs(scene, data, env) {
         mesh.setMatrixAt(i, m);
         c.set(greys[Math.floor(rand() * greys.length)]);
         mesh.setColorAt(i, c.offsetHSL(0, 0, (rand() - 0.5) * 0.08));
-        treeGrid.addBox(s.x - 1, s.z - 1, s.x + 1, s.z + 1, [s.x, s.z, cr * f]);
+        treeGrid.addBox(s.x - 1, s.z - 1, s.x + 1, s.z + 1, [s.x, s.z, cr * f,
+          geo.boundingBox.max.y * sc.y - 0.06]);
       });
       mesh.castShadow = true;
       mesh.receiveShadow = true;

@@ -1,9 +1,9 @@
 // Roof surfaces that riders can land on. A roof record is made by buildBuildings in game.js:
-// { outer, holes, x0, x1, z0, z1, bottom, eave, top, ob, hip, inset, over, shut }
+// { outer, holes, x0, x1, z0, z1, bottom, eave, top, ob, hip, inset, over }
 //   bottom, eave, top   heights of the walls' foot, the walls' top and the roof's highest part
 //   ob, hip             fitted rectangle of a gabled or hipped roof
 //   inset               width of a sloped skirt around a flat top
-//   shut                what is drawn on top doesn't match the outline: nobody gets up there
+// Vaults and shaped roofs stand on a flat one and are in solids.js.
 // World coordinates as in game.js: x east, z south.
 
 /** Width of the skirt that a design's sloped roof has around its flat top (slopedRoof in custom.js). */
@@ -15,7 +15,6 @@ export function skirtWidth(ring, roof) {
 
 /** Height of roof r at (x, z), taken to be within its outline. */
 export function roofY(r, x, z) {
-  if (r.shut) return Infinity;
   if (r.ob) {
     const [cx, cy, ux, uy, L, W] = r.ob, dx = x - cx, dy = -z - cy, rise = r.top - r.eave;
     const l = Math.abs(dx * ux + dy * uy), w = Math.abs(dy * ux - dx * uy);

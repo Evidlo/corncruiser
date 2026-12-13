@@ -343,8 +343,28 @@
   State, tries and picks are in `/large/resources/facades_uc/designs/`.
 - Pages moved to `/www/buildings/` (pick, byhand, progress, kit).
 
+# 2026-12-13 - Collisions follow what is drawn (v79)
+
+- Was: hand-made buildings and landmarks collided as their map outline, endlessly high (the stadium
+  was one closed block). Now each part collides as drawn, and landmark models, vaults and shaped
+  roofs by their triangles (`solids.js`). `bare` outlines only count for names, trees and stops.
+  This replaces "off limits" and "parts are scenery unless `solid`" above; most of their roofs can
+  be ridden on. Features (porch columns, gables, spires) still don't collide.
+- So landmark models must meet the ground and have faces wound outwards: the stadium's field and
+  stands floated ~2.5 m above the bowl, and its south seats faced down, unseen. Both fixed.
+- A small step right in front of a slope stops riders (the body check starts 0.42 m up): make
+  slopes start flush.
+- Stadium: ride in at the north corners. The upper stands are behind 8-10 m walls.
+- Headstones block to their own height (a hop clears all but the obelisks); bridge parapets to 1.05 m.
+- Riding tests without real time: `?debug=1` has `__dbg.step(dt)`, `state`, `keys`. Cost of a step is
+  unchanged within noise (~2 us, desktop); not measured on a phone.
+
 ## TODO
 
 - Redo the older one-block sheets that nobody has picked from with parts (finished before about
   01:22 UTC on 2026-12-13). Delete their lines in `facades_uc/designs/tries.jsonl` and start the run.
-- Discuss splitting `game.js` (3300 lines: traffic, menus and sound, minimap and HUD, city).
+- Discuss splitting `game.js` (3300 lines). Suggested order, one piece at a time with a check of the
+  game after each: (1) traffic, cars and pedestrians (~550 lines, the most self-contained); (2)
+  minimap and HUD; (3) menus, settings and sound; (4) city building: buildings, roads, trees (the
+  largest and most tangled). Riding physics, camera and main loop stay. The pieces share many
+  variables, so each needs a clear way to reach what it uses. No speed gain, only easier to work on.

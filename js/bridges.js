@@ -129,18 +129,18 @@ export function surface(i, x, z) {
 }
 
 // True if a rider on deck `on` (-1: ground) may not be at (x, z) with feet at height y:
-// off a deck's side, under a deck with too little headroom, or inside a pier.
+// through a deck's parapet, under a deck with too little headroom, or inside a pier.
 export function blocked(on, x, z, y, r) {
   if (on >= 0) {
     const d = decks[on];
-    return outside(d, x, z) > -r && !d.end[worstEdge];
+    return y < deckTop(on, x, z) + PARAPET && outside(d, x, z) > -r && !d.end[worstEdge];
   }
   for (let i = 0; i < decks.length; i++) {
     const d = decks[i], b = d.box;
     if (x < b[0] - r || x > b[2] + r || z < b[1] - r || z > b[3] + r) continue;
     for (let k = 0; k < d.piers.length; k++) {
       const q = d.piers[k];
-      if (Math.hypot(x - q[0], z - q[1]) < PIER_R + r) return true;
+      if (y < deckTop(i, q[0], q[1]) - d.t && Math.hypot(x - q[0], z - q[1]) < PIER_R + r) return true;
     }
     if (outside(d, x, z) > 0) continue;
     const top = deckTop(i, x, z);
@@ -151,13 +151,29 @@ export function blocked(on, x, z, y, r) {
 }
 
 // Deck a rider moving to (x, z) with feet at height y is on afterwards, or BLOCKED:
-// a deck's sides hold in whoever is on it; under a deck, piers and low headroom stop them.
+// a deck's parapets stop whoever is below their top, from either side; under a deck, piers and
+// low headroom do. Jumping up from below doesn't lead onto a deck.
 export const BLOCKED = -2;
 export function move(was, x, z, y, r) {
   if (!decks.length) return -1;
   if (was >= 0 && blocked(was, x, z, y, r)) return BLOCKED;
-  const now = level(was, x, z, y);
+  let now = level(was, x, z, y);
+  if (now >= 0 && now !== was) {
+    const d = decks[now], gap = deckTop(now, x, z) - y, off = outside(d, x, z);
+    if (off < -1 && gap > 0.6) now = -1;
+    else if (off > -r && !d.end[worstEdge] && -gap < PARAPET) return BLOCKED;
+  }
   return now < 0 && blocked(-1, x, z, y, r) ? BLOCKED : now;
+}
+
+// Nearest place to p ({x, z}) on deck i that is clear of the parapets, for riders who come down
+// on top of one.
+export function offParapet(i, p, r) {
+  const d = decks[i];
+  for (let e = 0; e < d.n; e++) {
+    const over = d.end[e] ? 0 : Math.max(0, d.nx[e] * p.x + d.nz[e] * p.z - d.off[e] + r + 0.01);
+    p.x -= d.nx[e] * over; p.z -= d.nz[e] * over;
+  }
 }
 
 // camera height at (x, z) kept out of deck slabs, on the side of the subject at height sy

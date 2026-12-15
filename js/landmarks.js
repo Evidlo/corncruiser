@@ -440,6 +440,17 @@ const MASONRY_GLSL = `
   }
 `;
 
+/** The flat wall OSM names "Scoreboard", for js/screen.js, in map metres: `face` is the two ends
+ *  of its north edge, west first, the face that rises above the south seats; `u` is the band of
+ *  wall the picture covers, above the ground along that edge (the seats in front come up to 8.7 m
+ *  of it, so a lower picture would hide behind them); `field` is the grass, the track and the rows
+ *  low enough to watch from, whose surface sits `level` above the base at `at` where the stadium
+ *  model stands. */
+export const BOARD = {
+  face: [[-864.5, -962.8], [-826.6, -962]], u: [9.4, 27.6],
+  at: [-962, -850], field: [-903, -793, -947, -767], level: -2.9,
+};
+
 /** gy(x, z) is the ground height at world coordinates; solids (solids.js) gets the triangles. */
 export function buildLandmarks(scene, gy, solids) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });

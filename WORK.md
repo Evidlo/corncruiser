@@ -359,6 +359,32 @@
 - Riding tests without real time: `?debug=1` has `__dbg.step(dt)`, `state`, `keys`. Cost of a step is
   unchanged within noise (~2 us, desktop); not measured on a phone.
 
+# 2026-12-13 - Stadium video board (v80)
+
+- `js/screen.js` plays a clip on the flat windowed wall above the south seats of Memorial Stadium while a rider is on
+  the field. That wall is map building #5193, which OSM names `Scoreboard`: a 38 x 3.7 m outline, 28
+  m high, which the grinder draws as a generic curtain wall, so what the building is for was in the
+  data all along and only not understood; `BOARD` in landmarks.js holds its north edge rather than
+  looking the building up at run time. The address and the names it tries are at the top of that file; the host is outside this
+  project, and WebGL may only draw pixels its owner hands over with `Access-Control-Allow-Origin`,
+  which it now sends (`*`, added the same day; earlier it sent none, then one hard-coded site). It
+  still sends no `Content-Type`: browsers sniff the container and the clip played anyway. Where the
+  host refuses, the board stays dark and one console warning says why.
+- Nothing is fetched until a rider is within 260 m of the field. The clip loops, and
+  pauses with the tab or when the rider leaves; only then does the quad draw, so off the field the
+  cost is two compares a frame.
+- Sound: one loudspeaker on the wall, its volume thinning from full at 45 m to nothing at 165 m. It
+  stays muted until the game's own audio is awake, which is the same signal the bells use that the
+  rider has touched a key, because a browser will not let sound out before that.
+- The picture fills the wall, stretched: 37.3 x 18.2 m against a clip's usual 16:9, since the wall
+  is far wider than any clip and showing all of one meant a small square in the middle. It stops
+  8.7 m above the wall's foot, where the seats in front reach up: a lower picture hides behind them.
+  The first try put it on the north-end panel, whose dark wall is not a billboard.
+- The clip so far is 622 kB, 384x216, AV1 in WebM with opus sound, and its header carries no length: `loop` cannot
+  restart a clip of unknown length, so an `ended` handler rewinds it by hand. AV1 WebM is also what
+  leaves Safari on older iPhones unable to play it, which is why the names are tried in turn.
+- `?board=0` turns the board off for A/B tests; `?debug=1` reaches it as `__dbg.screen()`.
+
 ## TODO
 
 - Redo the older one-block sheets that nobody has picked from with parts (finished before about

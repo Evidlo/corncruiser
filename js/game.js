@@ -1,7 +1,7 @@
 import * as THREE from './lib/three.module.min.js';
 import { FAMILY, facadeMaterial, wallColour, wallMaterial } from './facade.js?v=31';
 import { Front, addFeatures, customTexture, loadCustom, shapedRoof, slopedRoof, startSigns, updateSigns } from './custom.js?v=37';
-import { buildLandmarks, prepareLandmarks } from './landmarks.js?v=8';
+import { buildLandmarks, prepareLandmarks } from './landmarks.js?v=9';
 import { Race } from './race.js?v=28';
 import { ChannelBroker, LocalBroker, Relay, findLocalServer } from './relay.js?v=2';
 import { buildLayers, gy, loadTerrain, terrain } from './ground.js?v=1';
@@ -14,6 +14,7 @@ import { roofY, skirtWidth } from './roofs.js?v=2';
 import { Solids } from './solids.js?v=1';
 import { drawPosts, drawShelter } from './shelters.js?v=1';
 import { Coffee } from './coffee.js?v=3';
+import { buildScreen } from './screen.js?v=2';
 
 // ---------------------------------------------------------------------------
 // World coordinates: x = east, z = south (so north is -z), metres, y up.
@@ -1177,6 +1178,7 @@ const riderSlope = (here, x, z) => { const g = riderGround(x, z); return Math.ab
 let spawn = { x: 0, z: 0, h: Math.PI };
 
 let coffee = null;
+let screen = null;   // the stadium's video board, which fetches its clip on its own
 // one cup on a street or path in every 100 m square that has a good spot, the same for everyone
 function placeCoffee() {
   const r = rng(777), cells = new Map(), spots = [];
@@ -2746,7 +2748,7 @@ function savedSpot() {
 }
 setInterval(saveSpot, 5000);
 $('resume').addEventListener('click', () => { hideMenu(); });
-$('version').textContent = 'v79 · 2026-12-13';
+$('version').textContent = 'v80 · 2026-12-13';
 
 for (const btn of document.querySelectorAll('#menu button[data-mode]')) {
   btn.addEventListener('click', () => {
@@ -2835,6 +2837,7 @@ async function load() {
     : 'DecompressionStream' in window ? 'data/designs/live.json.gz' : 'data/designs/live.json';
   buildBuildings(data.buildings, await loadCustom(designs, prepareLandmarks(data.buildings), data.buildings));
   buildLandmarks(scene, gy, solids);
+  screen = buildScreen(scene);
   startSigns(scene, MOBILE ? 5 : 12);
   buildTrees(data.trees, data.ltrees);
   buildTraffic();
@@ -2863,7 +2866,7 @@ async function load() {
     if (qs.get('steer')) keys.add(qs.get('steer') === 'l' ? 'KeyA' : 'KeyD');
     if (qs.get('cam')) camMode = +qs.get('cam');
     if (qs.get('night')) { nightTarget = 1; NIGHT.value = 1; }
-    if (qs.get('debug')) window.__dbg = { buildings, solids, step, keys, treeGrid, coffee: () => coffee, surface, treesDropped: () => treesDropped, walkNet, mp, race, unreachable: () => named.filter((b) => b.a > 250)
+    if (qs.get('debug')) window.__dbg = { buildings, solids, step, keys, treeGrid, coffee: () => coffee, screen: () => screen, surface, treesDropped: () => treesDropped, walkNet, mp, race, unreachable: () => named.filter((b) => b.a > 250)
       .filter((b) => { const s = freeSpotNear(b.x, b.z); return !reachable(s.x, s.z); }).map((b) => b.n), delivery: () => delivery, traffic, renderer, culled, camera, state, studio: (s) => { studio = s; } };
     if (qs.get('debug')) setTimeout(() => console.log('tris', renderer.info.render.triangles, 'calls', renderer.info.render.calls), 3000);
     if (qs.get('debug')) setTimeout(() => {
@@ -3258,6 +3261,7 @@ function frame(now = performance.now()) {
   if (playing && !(delivery && delivery.hold > 0)) step(dt);
   updateTraffic(dt);
   updateCoffee(dt);
+  screen?.update(dt, state.x, state.z, state.alt, !!audio && audio.state === 'running');
   const target = delivery ? updateDelivery(raw) : playing ? updateTour(dt)
     : tour && !tour.done ? tour.stops[tour.idx] : null;
 

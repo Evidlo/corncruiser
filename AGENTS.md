@@ -46,6 +46,7 @@ unless they have a path):
 | Bridges and underpasses; landing on roofs | `bridges.js`, `roofs.js` |
 | Collisions with landmarks, vaults and shaped roofs, by their triangles | `solids.js` |
 | Bus shelters; headstones; seasons; coffee boost | `shelters.js`, `tombs.js`, `season.js`, `coffee.js` |
+| Stadium's video board: a clip fetched from elsewhere, played to the field with sound | `screen.js` (its wall is `BOARD` in `landmarks.js`) |
 | Bike, onewheel, moped and their rider | `vehicles.js` |
 | Delivery orders and food models; online rounds | `food.js`, `food_more.js`, `race.js` |
 | Multiplayer: WebRTC between browsers, with public relays as a fallback | `game.js`, `relay.js` |
@@ -105,7 +106,7 @@ Chromium needs the GPU flags in `designs/game.py`.
   `cdn.jsdelivr.net` **and** use `?room=something` in tests, so that they don't appear as riders.
 - Useful in the URL: `?debug=1` (`window.__dbg`, with `studio()` to place the camera),
   `auto=free|deliver`, `xy=E,N&h=`, `specs=NAME|none` (another design file; implies summer),
-  `season=`, `date=`, `night=`, `offline=1`.
+  `season=`, `date=`, `night=`, `offline=1`, `board=0` (no stadium video board).
 - **Performance:** budget about 60 fps at 250k triangles. Geometry is merged per map tile; avoid new
   draw calls and per-frame allocation. On phones the GPU is the limit, mostly the wall shader:
   measure as described in WORK.md.

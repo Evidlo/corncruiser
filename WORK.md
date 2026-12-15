@@ -385,6 +385,21 @@
   leaves Safari on older iPhones unable to play it, which is why the names are tried in turn.
 - `?board=0` turns the board off for A/B tests; `?debug=1` reaches it as `__dbg.screen()`.
 
+# 2026-12-15 - Idle riders (v81)
+
+- Bug: a rider idling in a round held the lobby up to 12 min (`LONGEST`): a background tab runs no
+  frames, so its order timers stood still, while its 4 s status kept it alive as `race`.
+- Now a round ends at a time every client computes from its orders (`roundTime`: countdown, each
+  leg's 2x par from stop to stop, 30 s slack; ~3-10 min). Others stop counting a racer 5 s after
+  that; the racer's own `race.tick` (a timer, so it runs in background tabs) marks the rest late.
+  Riders who started from elsewhere than ECEB after a late order can be cut off by the slack.
+  Older clients still use 12 min.
+- After 10 min without input (keys, pointer, wheel; mouse movement counts) a rider leaves the
+  multiplayer world (`stopMultiplayer`: Trystero `leave`, relay closed) and rejoins on the next
+  input. A round they were in is finished as late first.
+- Tests: Playwright's `page.clock.install()` + `fast_forward('11:00')` on one tab fakes the idle
+  time; two tabs meet with `?offline=1&room=...`.
+
 ## TODO
 
 - Redo the older one-block sheets that nobody has picked from with parts (finished before about

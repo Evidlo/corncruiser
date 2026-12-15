@@ -6,18 +6,22 @@
 // Messages: {k:'s', ...status}, {k:'go', rid, stops}, {k:'d', rid, i} (order i delivered).
 
 const STALE = 15e3;           // a client silent this long no longer counts
-const LONGEST = 12 * 60e3;    // nor does one still racing after this long
+const LONGEST = 12 * 60e3;    // nor does one still racing after this long, if its round is unknown
+const GRACE = 5e3;            // others wait this long past a round's end for its final word
 const num = (v, lo, hi) => Math.min(hi, Math.max(lo, Number.isFinite(+v) ? +v : 0));
 const text = (v, n) => String(v ?? '').slice(0, n);
 
 export class Race {
   /**
    * game: { send(msg, peerId?), nameOf(peerId), makeStops(), checkStops(stops) -> stops|null,
-   *   onGo(stops), onChange(), onNews(text) }
+   *   roundTime(stops) -> seconds, onGo(stops), onExpire(), onChange(), onNews(text) }
+   *
+   * A round lasts at most roundTime(stops) from its start, worked out alike by every client
+   * from the orders. Whoever is still out then is cut off, so an idle rider can't hold it up.
    */
   constructor(game, orders) {
     Object.assign(this, { game, orders, id: 'me', name: 'Me', st: 'out', ready: false, rid: '',
-      tips: 0, n: 0, scores: [], wins: 0, startedAt: 0, heldSince: 0 });
+      tips: 0, n: 0, scores: [], wins: 0, startedAt: 0, heldSince: 0, ends: 0 });
     this.others = new Map();  // peer id -> last status heard
     this.rounds = new Map();  // round id -> { board, firsts, live, told }
   }
@@ -26,8 +30,11 @@ export class Race {
 
   alive(o) { return Date.now() - o.seen < STALE; }
   racing() {
-    return [...this.others.values()].filter((o) => o.st === 'race' && this.alive(o)
-      && Date.now() - o.raceSince < LONGEST);
+    const until = (o) => {
+      const ends = this.rounds.get(o.rid)?.ends;
+      return ends ? ends + GRACE : o.raceSince + LONGEST;
+    };
+    return [...this.others.values()].filter((o) => o.st === 'race' && this.alive(o) && Date.now() < until(o));
   }
   lobby() { return [...this.others.values()].filter((o) => (o.st === 'lobby' || o.st === 'done') && this.alive(o)); }
   /** {size, ready, busy}: lobby size and how many are ready, including this client. */
@@ -77,13 +84,21 @@ export class Race {
     this.settle(this.rid);
   }
 
+  /** Note when round rid ends, counted from now. */
+  timeRound(rid, stops) {
+    const r = this.round(rid);
+    r.ends ||= Date.now() + this.game.roundTime(stops) * 1000;
+    return r.ends;
+  }
   begin(rid, stops) {
-    Object.assign(this, { st: 'race', rid, ready: false, tips: 0, n: 0, startedAt: Date.now(), heldSince: 0 });
+    const ends = this.timeRound(rid, stops);
+    Object.assign(this, { st: 'race', rid, ready: false, tips: 0, n: 0, startedAt: Date.now(), heldSince: 0, ends });
     this.game.onGo(stops);
     this.tell();
   }
   /** Call a couple of times a second. */
   tick() {
+    if (this.st === 'race' && Date.now() > this.ends) this.game.onExpire();
     for (const rid of this.rounds.keys()) this.settle(rid);
     const c = this.count();
     if (!this.waiting || c.busy || c.ready * 2 <= c.size) { this.heldSince = 0; return; }
@@ -114,6 +129,7 @@ export class Race {
     } else if (m.k === 'go') {
       const rid = text(m.rid, 40), stops = this.game.checkStops(m.stops);
       if (!rid || !stops) return;
+      this.timeRound(rid, stops);
       // two clients may start a round at once: the lower round id wins
       const clash = this.st === 'race' && this.n === 0 && Date.now() - this.startedAt < 6000 && rid < this.rid;
       if (clash) this.rounds.delete(this.rid);
@@ -132,7 +148,7 @@ export class Race {
   // ---- bookkeeping, the same for players and onlookers ----
   round(rid) {
     if (!this.rounds.has(rid)) {
-      this.rounds.set(rid, { board: new Map(), firsts: new Set(), live: false, told: false });
+      this.rounds.set(rid, { board: new Map(), firsts: new Set(), live: false, told: false, ends: 0 });
       if (this.rounds.size > 6) this.rounds.delete(this.rounds.keys().next().value);
     }
     return this.rounds.get(rid);

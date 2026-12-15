@@ -23,6 +23,7 @@ class Broker {
     this.open();
   }
   open() {
+    if (this.closed) return;
     this.up = false;
     this.buf = new Uint8Array(0);
     let ws;
@@ -69,6 +70,7 @@ class Broker {
   }
   put(bytes) { if (this.up && this.ws.readyState === 1) this.ws.send(bytes); }
   publish(text) { this.put(packet(0x30, [...str(this.topic), ...enc.encode(text)])); }
+  close() { this.closed = true; this.ws?.close(); }
 }
 
 // ---- offline: the same messages through the local server (serve.py) or between tabs ----
@@ -86,6 +88,7 @@ export class LocalBroker {
   publish(text) {
     if (this.up) fetch(this.url, { method: 'POST', body: text }).catch(() => {});
   }
+  close() { this.up = false; this.es.close(); }
 }
 
 /** Tabs of one browser on one origin, with no server at all. */
@@ -97,6 +100,7 @@ export class ChannelBroker {
     this.ch.onmessage = (e) => onText(String(e.data));
   }
   publish(text) { if (this.up) this.ch.postMessage(text); }
+  close() { this.up = false; this.ch?.close(); }
 }
 
 /** serve.py's message endpoint, if this page came from it (resolves to a URL or ''). */
@@ -126,8 +130,14 @@ export class Relay {
     const onText = (t) => this.receive(t);
     this.brokers = opts.makeBrokers ? opts.makeBrokers(topic, onText)
       : (opts.urls || BROKERS).map((u) => new Broker(u, topic, onText));
-    setInterval(() => this.beat(), PRESENCE);
-    setTimeout(() => this.beat(), 1500);
+    this.timers = [setInterval(() => this.beat(), PRESENCE), setTimeout(() => this.beat(), 1500)];
+  }
+  /** Leave for good: the brokers are closed and nothing more is sent or heard. */
+  close() {
+    this.timers.forEach(clearTimeout);
+    this.brokers.forEach((b) => b.close());
+    this.brokers = [];
+    this.peers.clear();
   }
   get up() { return this.brokers.some((b) => b.up); }
   /** Riders heard here but not connected directly. */
@@ -151,6 +161,7 @@ export class Relay {
     this.post({ a: action, d: data, ...(to ? { t: to } : {}) });
   }
   receive(text) {
+    if (!this.brokers.length) return;
     let m;
     try { m = JSON.parse(text); } catch (e) { return; }
     if (!m || typeof m.i !== 'string' || m.i.length > 40 || m.i === this.id || !Number.isFinite(m.s)) return;

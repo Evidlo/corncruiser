@@ -2,8 +2,8 @@ import * as THREE from './lib/three.module.min.js';
 import { FAMILY, facadeMaterial, wallColour, wallMaterial } from './facade.js?v=31';
 import { Front, addFeatures, customTexture, loadCustom, shapedRoof, slopedRoof, startSigns, updateSigns } from './custom.js?v=37';
 import { buildLandmarks, prepareLandmarks } from './landmarks.js?v=9';
-import { Race } from './race.js?v=28';
-import { ChannelBroker, LocalBroker, Relay, findLocalServer } from './relay.js?v=2';
+import { Race } from './race.js?v=29';
+import { ChannelBroker, LocalBroker, Relay, findLocalServer } from './relay.js?v=3';
 import { buildLayers, gy, loadTerrain, terrain } from './ground.js?v=1';
 import { buildTombs } from './tombs.js?v=4';
 import { VEHICLES, disposeVehicle, makeVehicle } from './vehicles.js?v=4';
@@ -2223,6 +2223,23 @@ function makeStops() {
   }
   return stops;
 }
+// Longest a round may take: every order's time limit, measured from stop to stop, the
+// countdown and some slack (limits start from wherever a late rider happens to be).
+function roundTime(stops) {
+  let { x, z } = landmarks['ECEB'] || spawn, t = 3 + 30;
+  for (const s of stops) {
+    t += 2 * parTime(Math.hypot(s.x - x, s.z - z));
+    ({ x, z } = s);
+  }
+  return t;
+}
+// the round's time is up: whatever is left is late
+function expireRound() {
+  while (delivery && !delivery.over) {
+    delivery.log.push('🟥');
+    finishOrder('Time is up!', true);
+  }
+}
 // a round announced by another rider
 function checkStops(stops) {
   if (!Array.isArray(stops) || stops.length !== ORDERS) return null;
@@ -2287,7 +2304,8 @@ function startRound(stops) {
 const race = new Race({
   send: (m, id) => { if (mp.race) mp.race(m, id); },
   nameOf: (id) => (mp.peers.get(id) || {}).name || 'Someone',
-  makeStops, checkStops, onGo: startRound, onChange: showLobby, onNews: showNews,
+  makeStops, checkStops, roundTime, onGo: startRound, onExpire: expireRound, onChange: showLobby,
+  onNews: showNews,
 }, ORDERS);
 function enterLobby() {
   loadFood();
@@ -2489,6 +2507,7 @@ const RELAYS = ['nostr.mom', 'relay.snort.social', 'purplerelay.com', 'nos.lol',
 async function startMultiplayer() {
   if (mp.started) return;
   mp.started = true;
+  mp.timers = [];
   mp.status = 'connecting';
   updateOnline();
   const qs = new URLSearchParams(location.search), direct = new Set(), out = {};
@@ -2526,7 +2545,10 @@ async function startMultiplayer() {
       if (!p.bike && p.name) spawnPeerBike(p);
     },
   };
-  const meet = (id) => { peerOf(id); mp.hello(myProfile(), id); race.tell(id); updateOnline(); };
+  const meet = (id) => {
+    if (!mp.hello) return;
+    peerOf(id); mp.hello(myProfile(), id); race.tell(id); updateOnline();
+  };
   const part = (id) => { race.drop(id); dropPeer(id); updateOnline(); };
 
   let id = Array.from(crypto.getRandomValues(new Uint8Array(10)), (v) => (v % 36).toString(36)).join('');
@@ -2540,7 +2562,7 @@ async function startMultiplayer() {
   if (qs.get('direct') !== '0' && !offline) {
     try {
       const t = await import('https://cdn.jsdelivr.net/npm/trystero@0.21.8/+esm');
-      const room = t.joinRoom({ appId: 'chambana-cruiser-uiuc', relayUrls: RELAYS }, world ? `room-${world}` : 'world-v1');
+      const room = mp.room = t.joinRoom({ appId: 'chambana-cruiser-uiuc', relayUrls: RELAYS }, world ? `room-${world}` : 'world-v1');
       id = t.selfId;
       if (t.getRelaySockets) sockets = t.getRelaySockets;
       for (const [name, fn] of Object.entries(on)) {
@@ -2563,11 +2585,12 @@ async function startMultiplayer() {
     isDirect: (p) => direct.has(p), makeBrokers });
   mp.direct = direct;
 
-  setInterval(() => race.tick(), 500);
-  setInterval(() => { if (race.st !== 'out') race.tell(); }, 4000);
-  setInterval(() => mp.hello(myProfile()), 15000);
+  const every = (fn, ms) => mp.timers.push(setInterval(fn, ms));
+  every(() => race.tick(), 500);
+  every(() => { if (race.st !== 'out') race.tell(); }, 4000);
+  every(() => mp.hello(myProfile()), 15000);
   let n = 0;
-  setInterval(() => {
+  every(() => {
     const s = { x: +state.x.toFixed(2), z: +state.z.toFixed(2), y: +(state.alt - surface(state.deck, state.x, state.z)).toFixed(2), h: +state.h.toFixed(3),
       v: +state.v.toFixed(2), l: +state.lean.toFixed(3), p: +state.phase.toFixed(2) };
     if (out.state && direct.size) out.state(s);
@@ -2579,9 +2602,32 @@ async function startMultiplayer() {
     mp.status = up ? 'on' : mp.status === 'connecting' && n < 100 ? 'connecting' : 'failed';
     updateOnline();
   };
-  setInterval(check, 3000);
-  setTimeout(check, 1000);
+  every(check, 3000);
+  mp.timers.push(setTimeout(check, 1000));
 }
+// Leave the multiplayer world; startMultiplayer joins it again. status: what to show meanwhile.
+function stopMultiplayer(status) {
+  if (!mp.started || !mp.relay) return;
+  if (race.st === 'race') expireRound();
+  mp.timers.forEach(clearTimeout);
+  try { mp.room?.leave(); } catch (e) { console.warn('leaving', e); }
+  mp.relay.close();
+  mp.hello = mp.ring = mp.race = mp.room = mp.relay = null;
+  for (const id of [...mp.peers.keys()]) { race.drop(id); dropPeer(id); }
+  mp.started = false;
+  mp.status = status;
+  updateOnline();
+}
+// Riders who touch nothing for this long are taken offline, until they do again.
+const IDLE = 10 * 60e3;
+let lastInput = Date.now();
+for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel']) {
+  window.addEventListener(ev, () => {
+    lastInput = Date.now();
+    if (mp.status === 'idle') startMultiplayer();
+  }, { capture: true, passive: true });
+}
+setInterval(() => { if (Date.now() - lastInput > IDLE) stopMultiplayer('idle'); }, 10e3);
 
 let bellNoteTimer = null;
 function showBellNote(name, dist) {
@@ -2650,7 +2696,8 @@ function updateOnline() {
   const n = [...mp.peers.values()].filter((p) => p.name).length;
   const el = $('online');
   el.textContent = mp.status === 'on' ? `${n} other rider${n === 1 ? '' : 's'} online`
-    : mp.status === 'connecting' ? 'Connecting…' : mp.status === 'failed' ? 'Offline (could not connect)' : '';
+    : mp.status === 'connecting' ? 'Connecting…' : mp.status === 'failed' ? 'Offline (could not connect)'
+    : mp.status === 'idle' ? 'Offline while idle: touch any key to reconnect' : '';
   el.style.display = mp.status === 'off' ? 'none' : 'block';
 }
 
@@ -2748,7 +2795,7 @@ function savedSpot() {
 }
 setInterval(saveSpot, 5000);
 $('resume').addEventListener('click', () => { hideMenu(); });
-$('version').textContent = 'v80 · 2026-12-13';
+$('version').textContent = 'v81 · 2026-12-15';
 
 for (const btn of document.querySelectorAll('#menu button[data-mode]')) {
   btn.addEventListener('click', () => {
